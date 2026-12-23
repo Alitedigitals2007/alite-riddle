@@ -8,6 +8,8 @@
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #1e293b; }
         .stat-card { background: white; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
         .glass-nav { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border-bottom: 1px solid #e2e8f0; }
+        .riddle-preview { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; }
+        .riddle-preview .answer-badge { display: inline-block; background: #10b981; color: white; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
     </style>
 </head>
 <body class="min-h-screen pb-20">
@@ -46,6 +48,58 @@
                 </div>
             </div>
 
+            <!-- AI API Key Section -->
+            <div class="bg-white rounded-[2.5rem] border border-slate-200 p-10 shadow-sm mb-10">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h3 class="text-2xl font-bold text-slate-900">AI API Key</h3>
+                        <p class="text-slate-500">Set your Google Gemini API key to auto-generate riddles.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <input type="password" id="geminiKey" placeholder="sk-... your Gemini API key" class="w-full p-4 rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition">
+                    <button onclick="setApiKey()" class="w-full bg-slate-900 text-white py-4 rounded-xl font-bold hover:bg-slate-800 transition flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                        Save Key
+                    </button>
+                </div>
+            </div>
+
+            <!-- AI Generate Section -->
+            <div class="bg-white rounded-[2.5rem] border border-slate-200 p-10 shadow-sm mb-10">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h3 class="text-2xl font-bold text-slate-900">AI Riddle Generator</h3>
+                        <p class="text-slate-500">Generate riddles with Gemini AI, preview them, then import.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <input type="text" id="aiTopic" placeholder="Topic (e.g. space, animals)" class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition">
+                    <select id="aiDifficulty" class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                    </select>
+                    <select id="aiCount" class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition">
+                        <option value="5">5 riddles</option>
+                        <option value="10" selected>10 riddles</option>
+                        <option value="15">15 riddles</option>
+                        <option value="20">20 riddles</option>
+                    </select>
+                </div>
+                <button onclick="generateAI()" class="w-full bg-teal-600 text-white py-4 rounded-xl font-bold hover:bg-teal-700 transition flex items-center justify-center gap-2 mb-6">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                    Generate with AI
+                </button>
+                <div id="aiStatus" class="hidden mb-4 p-4 rounded-xl text-sm font-bold"></div>
+                <div id="aiPreview" class="mb-6"></div>
+                <button onclick="importGenerated()" id="importBtn" class="hidden w-full bg-slate-900 text-white py-4 rounded-xl font-bold hover:bg-slate-800 transition flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" /></svg>
+                    Import Generated Riddles
+                </button>
+            </div>
+
+            <!-- Bulk Data Import Section -->
             <div class="bg-white rounded-[2.5rem] border border-slate-200 p-10 shadow-sm">
                 <div class="flex justify-between items-start mb-8">
                     <div>
@@ -55,7 +109,7 @@
                     <button onclick="copyTemplate()" class="text-sm font-bold text-teal-600 hover:underline">Copy Template</button>
                 </div>
 
-                <textarea id="jsonInput" placeholder='[{"question": "What has keys but...", "option_a": "Piano", ...}]' 
+                <textarea id="jsonInput" placeholder='[{"question": "What has keys but...", "option_a": "Piano", "option_b": "Keyboard", "option_c": "Door", "option_d": "Car", "answer": "A"}]' 
                     class="w-full h-80 bg-slate-50 p-6 rounded-2xl border border-slate-200 font-mono text-sm focus:border-teal-500 outline-none transition mb-6"></textarea>
                 
                 <div id="status" class="hidden mb-6 p-4 rounded-xl text-sm font-bold"></div>
@@ -69,13 +123,123 @@
     </div>
 
     <script>
-        function unlock() {
+        let generatedRiddles = [];
+
+        async function unlock() {
             const pass = document.getElementById('adminPass').value;
-            if (pass === "alite") { 
-                document.getElementById('lockScreen').classList.add('hidden');
-                document.getElementById('mainContent').classList.replace('opacity-0', 'opacity-100');
-            } else {
-                alert("Unauthorized Access");
+            try {
+                const res = await fetch('/admin/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: pass })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('lockScreen').classList.add('hidden');
+                    document.getElementById('mainContent').classList.replace('opacity-0', 'opacity-100');
+                } else {
+                    alert("Unauthorized Access");
+                }
+            } catch (e) {
+                alert("Error connecting to server");
+            }
+        }
+
+        async function setApiKey() {
+            const key = document.getElementById('geminiKey').value.trim();
+            if (!key) return alert("Please enter an API key");
+            try {
+                const res = await fetch('/admin/set-api-key', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ apiKey: key })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert("API key saved for this session!");
+                } else {
+                    alert(data.error || "Failed to save key");
+                }
+            } catch (e) {
+                alert("Error connecting to server");
+            }
+        }
+
+        async function generateAI() {
+            const topic = document.getElementById('aiTopic').value || "general knowledge";
+            const difficulty = document.getElementById('aiDifficulty').value;
+            const count = document.getElementById('aiCount').value;
+            const status = document.getElementById('aiStatus');
+            const preview = document.getElementById('aiPreview');
+            const importBtn = document.getElementById('importBtn');
+
+            status.className = "mb-4 p-4 rounded-xl text-sm font-bold bg-blue-50 text-blue-700";
+            status.innerText = "Generating with Gemini...";
+            preview.innerHTML = "";
+            importBtn.classList.add('hidden');
+            generatedRiddles = [];
+
+            try {
+                const response = await fetch('/admin/ai-generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, difficulty, count })
+                });
+                const result = await response.json();
+
+                if (!result.success) {
+                    status.className = "mb-4 p-4 rounded-xl text-sm font-bold bg-red-50 text-red-700";
+                    status.innerText = result.error || "Generation failed";
+                    return;
+                }
+
+                generatedRiddles = result.riddles;
+                status.className = "mb-4 p-4 rounded-xl text-sm font-bold bg-teal-50 text-teal-700";
+                status.innerText = `Generated ${result.count} riddle(s)!`;
+
+                preview.innerHTML = generatedRiddles.map((r, i) => `
+                    <div class="riddle-preview">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-bold text-slate-400 uppercase">Riddle ${i + 1}</span>
+                            <span class="answer-badge">Answer: ${r.answer}</span>
+                        </div>
+                        <p class="text-slate-700 font-medium mb-3">${r.question}</p>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <span class="font-bold text-slate-600">A:</span> <span class="text-slate-500">${r.option_a}</span>
+                            <span class="font-bold text-slate-600">B:</span> <span class="text-slate-500">${r.option_b}</span>
+                            <span class="font-bold text-slate-600">C:</span> <span class="text-slate-500">${r.option_c}</span>
+                            <span class="font-bold text-slate-600">D:</span> <span class="text-slate-500">${r.option_d}</span>
+                        </div>
+                    </div>
+                `).join('');
+
+                importBtn.classList.remove('hidden');
+            } catch (e) {
+                status.className = "mb-4 p-4 rounded-xl text-sm font-bold bg-red-50 text-red-700";
+                status.innerText = "Error connecting to server";
+            }
+        }
+
+        async function importGenerated() {
+            if (!generatedRiddles.length) return alert("No riddles to import");
+            try {
+                const response = await fetch('/admin/import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ riddles: generatedRiddles })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    alert(result.message);
+                    generatedRiddles = [];
+                    document.getElementById('aiPreview').innerHTML = "";
+                    document.getElementById('importBtn').classList.add('hidden');
+                    location.reload();
+                } else {
+                    alert(result.error || "Import failed");
+                }
+            } catch (e) {
+                alert("Error connecting to server");
             }
         }
 
@@ -107,11 +271,11 @@
     "option_b": "Choice B",
     "option_c": "Choice C",
     "option_d": "Choice D",
-    "answer": "Choice A"
+    "answer": "A"
   }
 ]`;
             navigator.clipboard.writeText(temp);
-            alert("Template copied to clipboard!");
+            alert("Template copied to clipboard! Answer must be a single letter: A, B, C, or D.");
         }
     </script>
 </body>

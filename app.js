@@ -1,6 +1,5 @@
 const express = require('express');
 const http = require('http');
-const { Server } = require('socket.io');
 const { Pool } = require('pg');
 require('dotenv').config();
 
@@ -13,6 +12,111 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
+
+// Initialize DB tables + seed default riddles if empty
+async function initializeDB() {
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(255) NOT NULL,
+                email VARCHAR(255) UNIQUE NOT NULL,
+                current_level INTEGER DEFAULT 1,
+                points INTEGER DEFAULT 0,
+                exp INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT NOW()
+            )
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS riddles (
+                id SERIAL PRIMARY KEY,
+                question TEXT NOT NULL,
+                option_a TEXT NOT NULL,
+                option_b TEXT NOT NULL,
+                option_c TEXT NOT NULL,
+                option_d TEXT NOT NULL,
+                answer VARCHAR(10) NOT NULL,
+                created_at TIMESTAMP DEFAULT NOW()
+            )
+        `);
+
+        const count = await pool.query('SELECT COUNT(*) FROM riddles');
+        if (parseInt(count.rows[0].count) === 0) {
+            const defaultRiddles = [
+                { question: "What has keys but can't open locks?", option_a: "Piano", option_b: "Keyboard", option_c: "Door", option_d: "Car", answer: "A" },
+                { question: "What has to be broken before you can use it?", option_a: "Egg", option_b: "Nut", option_c: "Code", option_d: "Lock", answer: "A" },
+                { question: "What gets wetter the more it dries?", option_a: "Towel", option_b: "Sponge", option_c: "Rain", option_d: "River", answer: "A" },
+                { question: "What has a head and a tail but no body?", option_a: "Coin", option_b: "Snake", option_c: "Worm", option_d: "River", answer: "A" },
+                { question: "What month has 28 days?", option_a: "February", option_b: "All of them", option_c: "December", option_d: "April", answer: "B" },
+                { question: "What has a neck but no head?", option_a: "Bottle", option_b: "Guitar", option_c: "Shirt", option_d: "All of the above", answer: "D" },
+                { question: "The more of this there is, the less you see.", option_a: "Darkness", option_b: "Light", option_c: "Fog", option_d: "Smoke", answer: "A" },
+                { question: "What has hands but cannot clap?", option_a: "Clock", option_b: "Statue", option_c: "Robot", option_d: "Person", answer: "A" },
+                { question: "What goes up but never comes down?", option_a: "Age", option_b: "Balloon", option_c: "Helium", option_d: "Smoke", answer: "A" },
+                { question: "What has cities, but no houses; mountains, but no trees; and water, but no fish?", option_a: "Map", option_b: "Planet", option_c: "Globe", option_d: "Picture", answer: "A" },
+                { question: "What has a ring but no finger?", option_a: "Telephone", option_b: "Tree", option_c: "Box", option_d: "Door", answer: "A" },
+                { question: "What has an eye but cannot see?", option_a: "Needle", option_b: "Storm", option_c: "Potato", option_d: "Bag", answer: "A" },
+                { question: "What belongs to you but others use it more than you?", option_a: "Your name", option_b: "Your phone", option_c: "Your car", option_d: "Your key", answer: "A" },
+                { question: "What is full of holes but still holds water?", option_a: "Sponge", option_b: "Bucket", option_c: "Net", option_d: "Cup", answer: "A" },
+                { question: "What has a bottom at the top?", option_a: "Your legs", option_b: "A cup", option_c: "A box", option_d: "A hat", answer: "A" },
+                { question: "What can travel around the world while staying in a corner?", option_a: "A stamp", option_b: "A coin", option_c: "A card", option_d: "A letter", answer: "A" },
+                { question: "What has many needles but doesn't sew?", option_a: "A pine tree", option_b: "A clock", option_c: "A porcupine", option_d: "A cactus", answer: "B" },
+                { question: "What can you catch but not throw?", option_a: "A cold", option_b: "A ball", option_c: "A fish", option_d: "A frisbee", answer: "A" },
+                { question: "What has a face but no eyes, nose, or mouth?", option_a: "A clock", option_b: "A balloon", option_c: "A rock", option_d: "A cloud", answer: "A" },
+                { question: "What is always coming but never arrives?", option_a: "Tomorrow", option_b: "The bus", option_c: "The mail", option_d: "The train", answer: "A" },
+                { question: "What has a neck but no head, and wears a cap?", option_a: "A bottle", option_b: "A guitar", option_c: "A shirt", option_d: "A lamp", answer: "A" },
+                { question: "What is so fragile that saying its name breaks it?", option_a: "Silence", option_b: "Glass", option_c: "Ice", option_d: "A promise", answer: "A" },
+                { question: "What has a heart that doesn't beat?", option_a: "An artichoke", option_b: "A statue", option_c: "A robot", option_d: "A clock", answer: "A" },
+                { question: "What runs but never walks, has a mouth but never talks?", option_a: "A river", option_b: "A clock", option_c: "A car", option_d: "A train", answer: "A" },
+                { question: "What has one eye but cannot see?", option_a: "A needle", option_b: "A potato", option_c: "A storm", option_d: "A bag", answer: "A" },
+                { question: "What gets bigger the more you take away from it?", option_a: "A hole", option_b: "A pile", option_c: "A shadow", option_d: "A bag", answer: "A" },
+                { question: "What has four wheels and flies?", option_a: "A garbage truck", option_b: "A car", option_c: "A bus", option_d: "A plane", answer: "A" },
+                { question: "What has a tail but no body?", option_a: "A coin", option_b: "A kite", option_c: "A comet", option_d: "A shirt", answer: "A" },
+                { question: "What can fill an entire room without taking up space?", option_a: "Light", option_b: "Air", option_c: "Sound", option_d: "All of the above", answer: "D" },
+                { question: "What has a bark but no bite?", option_a: "A tree", option_b: "A dog", option_c: "A seal", option_d: "A fox", answer: "A" },
+                { question: "What is always in front of you but can't be seen?", option_a: "The future", option_b: "The past", option_c: "A wall", option_d: "A mirror", answer: "A" },
+                { question: "What has a head, a foot, and four legs?", option_a: "A bed", option_b: "A table", option_c: "A chair", option_d: "A sofa", answer: "A" },
+                { question: "What can you hold in your right hand but never in your left hand?", option_a: "Your left hand", option_b: "Your right elbow", option_c: "A coin", option_d: "A pen", answer: "A" },
+                { question: "What has keys but no locks, and space but no room?", option_a: "A keyboard", option_b: "A piano", option_c: "A computer", option_d: "A phone", answer: "A" },
+                { question: "What has a thumb and four fingers but is not alive?", option_a: "A glove", option_b: "A puppet", option_c: "A robot", option_d: "A statue", answer: "A" },
+                { question: "What goes up and down but doesn't move?", option_a: "A staircase", option_b: "An elevator", option_c: "A road", option_d: "A mountain", answer: "A" },
+                { question: "What is black when you buy it, red when you use it, and gray when you throw it away?", option_a: "Charcoal", option_b: "Wood", option_c: "Paper", option_d: "Metal", answer: "A" },
+                { question: "What has many keys but can't open a single door?", option_a: "A piano", option_b: "A keyboard", option_c: "A keychain", option_d: "A map", answer: "A" },
+                { question: "What is so light that even the strongest person can't hold it for more than 5 minutes?", option_a: "Your breath", option_b: "A feather", option_c: "A bubble", option_d: "A cloud", answer: "A" },
+                { question: "What has a head and a tail but no arms or legs?", option_a: "A coin", option_b: "A snake", option_c: "A river", option_d: "A comet", answer: "A" },
+                { question: "What is always hungry and must always be fed, but if you give it water it dies?", option_a: "Fire", option_b: "A plant", option_c: "A baby", option_d: "A car", answer: "A" },
+                { question: "What has a spine but no bones?", option_a: "A book", option_b: "A cactus", option_c: "A fish", option_d: "A snake", answer: "A" },
+                { question: "What can be cracked, made, told, and played?", option_a: "A joke", option_b: "A game", option_c: "A code", option_d: "A song", answer: "A" },
+                { question: "What has no beginning, no end, and nothing in the middle?", option_a: "A circle", option_b: "A ring", option_c: "A donut", option_d: "All of the above", answer: "D" },
+                { question: "What has a head and a tail but no body?", option_a: "A coin", option_b: "A snake", option_c: "A river", option_d: "A comet", answer: "A" },
+                { question: "What is easy to get into but hard to get out of?", option_a: "Trouble", option_b: "A car", option_c: "A bed", option_d: "A house", answer: "A" },
+                { question: "What can run but never walks, has a bed but never sleeps, and has a mouth but never talks?", option_a: "A river", option_b: "A train", option_c: "A car", option_d: "A clock", answer: "A" },
+                { question: "What has a thousand needles but does not sew?", option_a: "A porcupine", option_b: "A clock", option_c: "A cactus", option_d: "A pine tree", answer: "B" },
+                { question: "What has a tongue but cannot talk, and a sole but cannot walk?", option_a: "A shoe", option_b: "A snake", option_c: "A bell", option_d: "A clock", answer: "A" },
+                { question: "What goes through cities and fields but never moves?", option_a: "A road", option_b: "A river", option_c: "A train", option_d: "A map", answer: "A" },
+                { question: "What can be broken but never held?", option_a: "A promise", option_b: "A record", option_c: "A heart", option_d: "A streak", answer: "A" },
+                { question: "What has no voice but can still tell you stories?", option_a: "A book", option_b: "A tree", option_c: "A rock", option_d: "A cloud", answer: "A" },
+                { question: "What has teeth but cannot bite?", option_a: "A comb", option_b: "A saw", option_c: "A zipper", option_d: "A gear", answer: "A" },
+                { question: "What gets smaller every time you take a bath?", option_a: "A bar of soap", option_b: "A towel", option_c: "A sponge", option_d: "Your skin", answer: "A" },
+                { question: "What has a bark but no bite, and leaves but never moves?", option_a: "A tree", option_b: "A dog", option_c: "A book", option_d: "A car", answer: "A" },
+                { question: "What is full of holes but can still hold a lot of weight?", option_a: "A sponge", option_b: "A net", option_c: "A cheese", option_d: "A bucket", answer: "C" },
+                { question: "What has one head, one foot, and four legs?", option_a: "A bed", option_b: "A table", option_c: "A chair", option_d: "A sofa", answer: "A" }
+            ];
+            for (const r of defaultRiddles) {
+                await pool.query(
+                    'INSERT INTO riddles (question, option_a, option_b, option_c, option_d, answer) VALUES ($1, $2, $3, $4, $5, $6)',
+                    [r.question, r.option_a, r.option_b, r.option_c, r.option_d, r.answer]
+                );
+            }
+            console.log(`🌱 Seeded ${defaultRiddles.length} default riddles`);
+        }
+        console.log("✅ Database initialized");
+    } catch (err) {
+        console.error("❌ Database initialization failed:", err.message);
+    }
+}
+
+initializeDB();
 
 // 2. MIDDLEWARE & SETTINGS
 app.set('view engine', 'ejs');
@@ -29,7 +133,7 @@ app.get('/', (req, res) => {
 
 // Admin Page (For later)
 // Updated Admin Route with Stats
-app.get('/admin', async (req, res) => {
+app.get('/admin', isLoggedIn, isAdmin, async (req, res) => {
     try {
         const questionCount = await pool.query('SELECT COUNT(*) FROM riddles');
         const userCount = await pool.query('SELECT COUNT(*) FROM users'); // Assumes you have a users table
@@ -44,22 +148,36 @@ app.get('/admin', async (req, res) => {
     }
 });
 
-// Admin Dashboard Route
-app.get('/admin', (req, res) => {
-    res.render('admin');
-});
-
 // Admin Import Logic (POST)
-app.post('/admin/import', async (req, res) => {
+app.post('/admin/import', isLoggedIn, isAdmin, async (req, res) => {
     const { riddles } = req.body; // Expecting an array of riddles
+    if (!Array.isArray(riddles) || riddles.length === 0) {
+        return res.status(400).json({ success: false, error: "Please provide a non-empty array of riddles" });
+    }
+
+    const normalized = riddles.map(r => {
+        const ans = String(r.answer || "").trim().toUpperCase().charAt(0);
+        if (!/^[ABCD]$/.test(ans)) {
+            throw new Error(`Invalid answer "${r.answer}" for question: ${r.question}. Answer must be A, B, C, or D.`);
+        }
+        return {
+            question: r.question || "",
+            option_a: r.option_a || "",
+            option_b: r.option_b || "",
+            option_c: r.option_c || "",
+            option_d: r.option_d || "",
+            answer: ans
+        };
+    });
+
     try {
-        for (let r of riddles) {
+        for (let r of normalized) {
             await pool.query(
                 'INSERT INTO riddles (question, option_a, option_b, option_c, option_d, answer) VALUES ($1, $2, $3, $4, $5, $6)',
                 [r.question, r.option_a, r.option_b, r.option_c, r.option_d, r.answer]
             );
         }
-        res.json({ success: true, message: `${riddles.length} riddles imported!` });
+        res.json({ success: true, message: `${normalized.length} riddles imported!` });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -68,6 +186,11 @@ app.post('/admin/import', async (req, res) => {
 // Sign In Route
 app.get('/signin', (req, res) => {
     res.render('signin');
+});
+
+// How to Play
+app.get('/how', (req, res) => {
+    res.render('how', { user: req.user || null });
 });
 
 const session = require('express-session');
@@ -90,10 +213,10 @@ app.use(passport.session());
 
 // 2. Google Strategy
 passport.use(new GoogleStrategy({
-    clientID: "386993811253-3g3cjkq8nkp43f5fns33m8pclk1cifq3.apps.googleusercontent.com",
-    clientSecret: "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",
-    callbackURL: "https://riddlefirst.vercel.app/auth/google/callback",
-proxy: true // This is REQUIRED for Vercel/Heroku to handle HTTPS correctly
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: process.env.GOOGLE_CALLBACK_URL,
+    proxy: true
   },
   async (accessToken, refreshToken, profile, done) => {
     try {
@@ -150,6 +273,47 @@ function isLoggedIn(req, res, next) {
     res.redirect('/signin');
 }
 
+// Admin protection middleware
+function isAdmin(req, res, next) {
+    if (req.session && req.session.isAdmin) {
+        return next();
+    }
+    res.status(403).json({ success: false, error: "Admin access required" });
+}
+
+// Plot Twist Assignment
+function assignTwist(levelNum) {
+    const level = parseInt(levelNum) || 1;
+    // Boss Battle every 10 levels
+    if (level % 10 === 0) return 'boss';
+    // Liar Level every 7 levels
+    if (level % 7 === 0) return 'liar';
+    // Double or Nothing every 5 levels
+    if (level % 5 === 0) return 'double';
+    // Random twists with 30% chance
+    const randomTwists = ['timeThief', 'mirror', 'glitch', 'amnesia', 'switch'];
+    if (Math.random() < 0.3) {
+        return randomTwists[Math.floor(Math.random() * randomTwists.length)];
+    }
+    return null;
+}
+
+// Admin login
+app.post('/admin/login', (req, res) => {
+    const { password } = req.body;
+    if (password === process.env.ADMIN_PASSWORD) {
+        req.session.isAdmin = true;
+        return res.json({ success: true });
+    }
+    res.status(401).json({ success: false, error: "Invalid admin password" });
+});
+
+// Admin logout
+app.get('/admin/logout', (req, res) => {
+    req.session.isAdmin = null;
+    res.redirect('/');
+});
+
 app.get('/dashboard', isLoggedIn, async (req, res) => {
     try {
         // 1. Fetch Top 10 Players (Ranked by Level, then Points)
@@ -166,11 +330,19 @@ app.get('/dashboard', isLoggedIn, async (req, res) => {
         // 3. Get total riddles count for the "Available" stat
         const totalRiddles = await pool.query('SELECT COUNT(*) FROM riddles');
 
+        // 4. Check if rank dropped (the number got bigger)
+        let rankAlert = false;
+        if (req.session.lastRank && rankRes.rows[0].rank > req.session.lastRank) {
+            rankAlert = true;
+        }
+        req.session.lastRank = rankRes.rows[0].rank;
+
         res.render('dashboard', {
             user: req.user,
             leaders: leaderRes.rows,
             rank: rankRes.rows[0].rank,
-            totalRiddles: totalRiddles.rows[0].count
+            totalRiddles: totalRiddles.rows[0].count,
+            rankAlert: rankAlert
         });
     } catch (err) {
         console.error(err);
@@ -178,7 +350,7 @@ app.get('/dashboard', isLoggedIn, async (req, res) => {
     }
 });
 app.get('/leaderboard', async (req, res) => {
-    if (!req.isAuthenticated()) return res.redirect('/login');
+    if (!req.isAuthenticated()) return res.redirect('/signin');
 
     try {
         // 1. Get the Top 50 players 
@@ -212,236 +384,6 @@ app.get('/leaderboard', async (req, res) => {
     }
 });
 
-// GET Battle Arena
-app.get('/battle', isLoggedIn, async (req, res) => {
-    try {
-        // We pass the user object so battle.ejs can access username and id for the socket handshake
-        res.render('battle', { 
-            user: req.user,
-            title: "Battle Arena | Alite Riddles" 
-        });
-    } catch (err) {
-        console.error("Error loading battle arena:", err);
-        res.redirect('/dashboard');
-    }
-});
-// --- BATTLE ARENA SOCKET LOGIC ---
-let waitingPlayer = null;
-
-io.on('connection', (socket) => {
-    socket.on('findMatch', async (data) => {
-        // Prevent matching with self
-        if (waitingPlayer && waitingPlayer.userId !== data.userId) {
-            const room = `room_${waitingPlayer.userId}_${data.userId}`;
-            const opponent = waitingPlayer;
-
-            socket.join(room);
-            opponent.socket.join(room);
-
-            // Fetch 5 random riddles
-            const riddles = await pool.query('SELECT * FROM riddles ORDER BY RANDOM() LIMIT 5');
-
-            io.to(room).emit('matchStarted', {
-                room: room,
-                riddles: riddles.rows,
-                opponentName: opponent.username,
-                opponentId: opponent.userId
-            });
-            waitingPlayer = null;
-        } else {
-            waitingPlayer = { 
-                socket: socket, 
-                userId: data.userId, 
-                username: data.username 
-            };
-        }
-    });
-
-    // RELAY: When you answer, tell your opponent to show the "Glow"
-    socket.on('send-answer', (data) => {
-        socket.to(data.roomId).emit('opponent-answered', {
-            newScore: data.newScore,
-            isCorrect: data.isCorrect
-        });
-    });
-
-    // FINAL: Inject points into DB
-    socket.on('battleComplete', async (data) => {
-        const { userId, pointsWon } = data;
-        try {
-            await pool.query('UPDATE users SET points = points + $1 WHERE id = $2', [pointsWon, userId]);
-            const userRes = await pool.query('SELECT points FROM users WHERE id = $1', [userId]);
-            socket.emit('pointsUpdated', { newTotal: userRes.rows[0].points });
-        } catch (err) {
-            console.error("Battle DB Error:", err);
-        }
-    });
-
-    socket.on('disconnect', () => {
-        if (waitingPlayer && waitingPlayer.socket.id === socket.id) waitingPlayer = null;
-    });
-});
-// --- LOBBY SYSTEM STORAGE ---
-let lobbies = {}; 
-
-io.on('connection', (socket) => {
-    
-    // 1. Create a Room
-    socket.on('createRoom', (data) => {
-        const roomId = Math.random().toString(36).substring(2, 7).toUpperCase();
-        const lobbyType = data.type; // 'single' or 'team'
-        
-        lobbies[roomId] = {
-            id: roomId,
-            type: lobbyType,
-            creator: data.username,
-            players: [{ id: socket.id, username: data.username, userId: data.userId, team: 'A' }],
-            status: 'waiting'
-        };
-
-        socket.join(roomId);
-        socket.emit('roomCreated', { roomId, lobbyType });
-    });
-
-    // 2. Join a Room
-    socket.on('joinRoom', (data) => {
-        const room = lobbies[data.roomId];
-        
-        if (room && room.status === 'waiting') {
-            // Check if room is full (2 for single, 4 for team)
-            const maxPlayers = room.type === 'single' ? 2 : 4;
-            
-            if (room.players.length < maxPlayers) {
-                const team = room.players.length % 2 === 0 ? 'A' : 'B';
-                room.players.push({ id: socket.id, username: data.username, userId: data.userId, team });
-                
-                socket.join(data.roomId);
-                io.to(data.roomId).emit('playerJoined', { players: room.players });
-
-                // Auto-start if full
-                if (room.players.length === maxPlayers) {
-                    room.status = 'playing';
-                    startMatch(data.roomId, room);
-                }
-            } else {
-                socket.emit('error', 'Room is full!');
-            }
-        } else {
-            socket.emit('error', 'Room not found!');
-        }
-    });
-
-    async function startMatch(roomId, room) {
-        const riddles = await pool.query('SELECT * FROM riddles ORDER BY RANDOM() LIMIT 5');
-        io.to(roomId).emit('matchStarted', { riddles: riddles.rows, type: room.type });
-    }
-
-    // 3. Real-time Score Relay (Now supports Team Aggregation)
-    socket.on('send-answer', (data) => {
-        // In Team mode, this broadcasts the score to teammates and enemies alike
-        socket.to(data.roomId).emit('opponent-answered', {
-            userId: data.userId,
-            newScore: data.newScore,
-            team: data.team
-        });
-    });
-});
-// Global storage for active lobbies
-const activeLobbies = {};
-
-io.on('connection', (socket) => {
-    
-    // --- CREATE ROOM ---
-    socket.on('createRoom', async (data) => {
-        // Generate a 5-digit unique code
-        const roomId = Math.random().toString(36).substring(2, 7).toUpperCase();
-        
-        activeLobbies[roomId] = {
-            roomId: roomId,
-            type: data.type, // 'single' or 'team'
-            players: [{ 
-                id: socket.id, 
-                userId: data.userId, 
-                username: data.username, 
-                team: 'A', 
-                score: 0 
-            }],
-            status: 'waiting'
-        };
-
-        socket.join(roomId);
-        socket.emit('roomCreated', { roomId, lobbyType: data.type });
-    });
-
-    // --- JOIN ROOM ---
-    socket.on('joinRoom', async (data) => {
-        const room = activeLobbies[data.roomId];
-
-        if (room && room.status === 'waiting') {
-            const maxPlayers = room.type === 'single' ? 2 : 4;
-
-            if (room.players.length < maxPlayers) {
-                // Assign Teams: Players 1 & 3 are Team A, Players 2 & 4 are Team B
-                const team = (room.players.length % 2 === 0) ? 'A' : 'B';
-                
-                room.players.push({ 
-                    id: socket.id, 
-                    userId: data.userId, 
-                    username: data.username, 
-                    team: team, 
-                    score: 0 
-                });
-
-                socket.join(data.roomId);
-
-                // Check if match should start
-                if (room.players.length === maxPlayers) {
-                    room.status = 'playing';
-                    
-                    // FETCH RANDOM QUESTIONS FROM DB
-                    const riddleRes = await pool.query('SELECT * FROM riddles ORDER BY RANDOM() LIMIT 5');
-                    
-                    io.to(data.roomId).emit('matchStarted', {
-                        roomId: data.roomId,
-                        riddles: riddleRes.rows,
-                        type: room.type,
-                        players: room.players // Clients use this to see who is on which team
-                    });
-                } else {
-                    io.to(data.roomId).emit('playerJoined', { count: room.players.length });
-                }
-            } else {
-                socket.emit('error', 'Room is full!');
-            }
-        } else {
-            socket.emit('error', 'Invalid Room Code');
-        }
-    });
-
-    // --- REAL-TIME SCORE RELAY ---
-    socket.on('send-answer', (data) => {
-        const room = activeLobbies[data.roomId];
-        if (!room) return;
-
-        // Find the player in the lobby and update their individual score
-        const player = room.players.find(p => p.id === socket.id);
-        if (player) player.score = data.newScore;
-
-        // Calculate Team Totals
-        const teamAScore = room.players.filter(p => p.team === 'A').reduce((sum, p) => sum + p.score, 0);
-        const teamBScore = room.players.filter(p => p.team === 'B').reduce((sum, p) => sum + p.score, 0);
-
-        // Broadcast the update to everyone else in the room
-        socket.to(data.roomId).emit('opponent-answered', {
-            senderId: data.userId,
-            isCorrect: data.isCorrect,
-            teamAScore: teamAScore,
-            teamBScore: teamBScore,
-            individualScore: data.newScore
-        });
-    });
-});
-
 // --- 1. SOLO GAME ROUTE ---
 app.get('/solo', isLoggedIn, async (req, res) => {
     try {
@@ -449,28 +391,57 @@ app.get('/solo', isLoggedIn, async (req, res) => {
         const userLevel = req.user.current_level || 1;
 
         // 2. Manage the session index (which question out of 10)
-        // If it's the first question, set it to 0
         if (req.session.current_q_index === undefined) {
             req.session.current_q_index = 0;
         }
 
-        // 3. Calculate which riddle to show
-        // Offset skips the questions from previous levels
-        const offset = (userLevel - 1) * 10;
-        const riddleRes = await pool.query(
-            'SELECT * FROM riddles ORDER BY id ASC LIMIT 1 OFFSET $1', 
-            [offset + req.session.current_q_index]
-        );
+        // 3. Assign twist if not set for this level
+        if (!req.session.activeTwist) {
+            req.session.activeTwist = assignTwist(userLevel);
+            req.session.twistStrikes = 0;
+            req.session.timePenalty = 0;
+        }
+
+        // 4. Calculate which riddle to show
+        // The Switch twist: random riddles instead of sequential
+        let riddleRes;
+        if (req.session.activeTwist === 'switch') {
+            riddleRes = await pool.query(
+                'SELECT * FROM riddles ORDER BY RANDOM() LIMIT 1 OFFSET $1', 
+                [req.session.current_q_index]
+            );
+        } else {
+            const offset = (userLevel - 1) * 10;
+            riddleRes = await pool.query(
+                'SELECT * FROM riddles ORDER BY id ASC LIMIT 1 OFFSET $1', 
+                [offset + req.session.current_q_index]
+            );
+        }
 
         if (riddleRes.rows.length === 0) {
             return res.send("Congratulations! You've finished all available levels.");
         }
 
-        // 4. THE FIX: Render with qNumber defined
+        const riddle = riddleRes.rows[0];
+
+        // Liar twist: pick a random wrong answer to mark as "TRUST ME"
+        let liarOption = null;
+        if (req.session.activeTwist === 'liar') {
+            const options = ['A', 'B', 'C', 'D'];
+            const correct = riddle.answer;
+            const wrongOptions = options.filter(o => o !== correct);
+            liarOption = wrongOptions[Math.floor(Math.random() * wrongOptions.length)];
+        }
+
+        // 5. Render with twist data
         res.render('solo', { 
-            riddle: riddleRes.rows[0], 
+            riddle, 
             user: req.user,
-            qNumber: req.session.current_q_index + 1 // This defines it for EJS!
+            qNumber: req.session.current_q_index + 1,
+            activeTwist: req.session.activeTwist,
+            liarOption,
+            timePenalty: req.session.timePenalty || 0,
+            twistStrikes: req.session.twistStrikes || 0
         });
 
     } catch (err) {
@@ -492,6 +463,10 @@ app.get('/start-level/:id', isLoggedIn, (req, res) => {
     // 1. Reset the level progress counters
     req.session.current_q_index = 0;
     req.session.correct_count = 0;
+    // 2. Assign a plot twist for this level
+    req.session.activeTwist = assignTwist(req.params.id);
+    req.session.twistStrikes = 0;
+    req.session.timePenalty = 0;
     
     // 2. Take them to the game
     res.redirect('/solo');
@@ -514,31 +489,89 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         req.session.current_q_index++;
 
         let levelUp = false;
+        let levelFinished = false;
         let message = isCorrect ? "Correct!" : "Wrong!";
+        let twistEffect = null;
+
+        // --- TWIST LOGIC ---
+
+        // Time Thief: wrong answer steals 5 seconds from next question
+        if (req.session.activeTwist === 'timeThief' && !isCorrect) {
+            req.session.timePenalty = (req.session.timePenalty || 0) + 5;
+            twistEffect = { 
+                type: 'timeThief', 
+                penalty: 5, 
+                totalPenalty: req.session.timePenalty,
+                message: "⏱️ Time Thief stole 5 seconds!" 
+            };
+        }
+
+        // Double or Nothing: after level 5, a wrong answer loses all progress for this level
+        if (req.session.activeTwist === 'double' && !isCorrect && req.user.current_level >= 5) {
+            req.session.correct_count = 0;
+            twistEffect = { 
+                type: 'double', 
+                message: "💀 Double or Nothing — You lost all progress for this level!" 
+            };
+        }
+
+        // Boss Battle: track strikes; 3 strikes = drop a level
+        if (req.session.activeTwist === 'boss') {
+            if (!isCorrect) {
+                req.session.twistStrikes = (req.session.twistStrikes || 0) + 1;
+                twistEffect = { 
+                    type: 'boss', 
+                    strikes: req.session.twistStrikes,
+                    message: `👹 Boss Strike ${req.session.twistStrikes}/3!` 
+                };
+                if (req.session.twistStrikes >= 3) {
+                    await pool.query('UPDATE users SET current_level = GREATEST(current_level - 1, 1) WHERE id = $1', [req.user.id]);
+                    message = "💀 BOSS DEFEATED YOU! You dropped a level.";
+                    req.session.current_q_index = 0;
+                    req.session.correct_count = 0;
+                    req.session.activeTwist = null;
+                    req.session.twistStrikes = 0;
+                    return res.json({ 
+                        success: isCorrect, 
+                        correctLetter: dbAns, 
+                        levelUp: false,
+                        levelFinished: true,
+                        message,
+                        twistEffect,
+                        bossDefeat: true 
+                    });
+                }
+            } else {
+                twistEffect = { type: 'boss', strikes: req.session.twistStrikes, message: "✅ Boss hit!" };
+            }
+        }
 
         // Check if level finished (10 questions completed)
-        // Inside your app.post('/check-answer') ...
-
-if (req.session.current_q_index >= 10) {
-    if (req.session.correct_count >= 8) {
-        // Only update if they are completing their HIGHEST unlocked level
-        if (req.user.current_level <= (req.session.playing_level || req.user.current_level)) {
-            await pool.query('UPDATE users SET current_level = current_level + 1 WHERE id = $1', [req.user.id]);
-            levelUp = true;
+        if (req.session.current_q_index >= 10) {
+            levelFinished = true;
+            if (req.session.correct_count >= 8) {
+                if (req.user.current_level <= (req.session.playing_level || req.user.current_level)) {
+                    await pool.query('UPDATE users SET current_level = current_level + 1 WHERE id = $1', [req.user.id]);
+                    levelUp = true;
+                }
+                message = "LEVEL PASSED! 🏆";
+            } else {
+                message = "Level Failed. You need 8/10 to advance.";
+            }
+            // Clear for next attempt
+            req.session.current_q_index = 0;
+            req.session.correct_count = 0;
+            req.session.activeTwist = null;
+            req.session.twistStrikes = 0;
+            req.session.timePenalty = 0;
         }
-        message = "LEVEL PASSED! 🏆";
-    } else {
-        message = "Level Failed. You need 8/10 to advance.";
-    }
-    // Clear for next attempt
-    req.session.current_q_index = 0;
-    req.session.correct_count = 0;
-}
         res.json({ 
             success: isCorrect, 
             correctLetter: dbAns, 
-            levelUp: levelUp, 
-            message: message 
+            levelUp: levelUp,
+            levelFinished,
+            message: message, 
+            twistEffect 
         });
 
     } catch (err) {
@@ -549,7 +582,7 @@ if (req.session.current_q_index >= 10) {
 // --- 2. THE SCOREBOARD ROUTE ---
 app.get('/api/scoreboard', async (req, res) => {
     try {
-        const result = await pool.query('SELECT username, points, level FROM users ORDER BY points DESC LIMIT 5');
+        const result = await pool.query('SELECT username, points, current_level AS level FROM users ORDER BY points DESC LIMIT 5');
         res.json(result.rows);
     } catch (err) {
         res.status(500).json([]);
@@ -558,7 +591,7 @@ app.get('/api/scoreboard', async (req, res) => {
 
 // Gauntlet Mode - Speed Drill
 app.get('/gauntlet', async (req, res) => {
-    if (!req.isAuthenticated()) return res.redirect('/login');
+    if (!req.isAuthenticated()) return res.redirect('/signin');
     
     try {
         // Change 'db' to 'pool' here
@@ -596,155 +629,103 @@ app.post('/gauntlet/complete', async (req, res) => {
     }
 });
 
-// Make sure this is at the top of app.js
-const clients = new Map(); 
+// --- AI (GEMINI) QUESTION GENERATION ---
 
-app.get('/game-stream', (req, res) => {
-    if (!req.user) return res.end();
-    
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-
-    clients.set(req.user.id, res); // This is vital!
-
-    req.on('close', () => {
-        clients.delete(req.user.id);
-        if (waitingQueue && waitingQueue.id === req.user.id) waitingQueue = null;
-    });
+// Admin sets Gemini API key from dashboard
+app.post('/admin/set-api-key', isLoggedIn, isAdmin, (req, res) => {
+    const { apiKey } = req.body;
+    if (!apiKey || apiKey.trim().length < 10) {
+        return res.status(400).json({ success: false, error: "Invalid API key" });
+    }
+    req.session.geminiApiKey = apiKey.trim();
+    res.json({ success: true, message: "Gemini API key saved for this session" });
 });
-app.post('/battle/finish', async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).json({ success: false });
 
-    const { matchId, score, opponentId } = req.body;
-    const userId = req.user.id;
+// Admin generates riddles using Gemini AI
+app.post('/admin/ai-generate', isLoggedIn, isAdmin, async (req, res) => {
+    const { topic, count, difficulty } = req.body;
+    const apiKey = req.session.geminiApiKey || process.env.GEMINI_API_KEY;
+
+    if (!apiKey) {
+        return res.status(400).json({ 
+            success: false, 
+            error: "No Gemini API key configured. Add one in the admin dashboard." 
+        });
+    }
+
+    const num = Math.min(Math.max(parseInt(count) || 5, 1), 20);
+    const diff = difficulty || "medium";
+    const topicStr = topic || "general knowledge";
+
+    const prompt = `Generate exactly ${num} multiple-choice riddles about "${topicStr}" with difficulty "${diff}".
+For each riddle, provide: question, option_a, option_b, option_c, option_d, and answer (just the letter A/B/C/D).
+The answer must be exactly one letter: A, B, C, or D.
+Return ONLY a valid JSON array with no markdown, no explanation, no code blocks.
+Example format: [{"question": "...", "option_a": "...", "option_b": "...", "option_c": "...", "option_d": "...", "answer": "A"}]`;
 
     try {
-        // Find if the opponent has already finished
-        // (Optional: You could store battle results in a 'battles' table)
-        
-        let xpGained = 10; // Base XP for playing
-        let resultMessage = "Good Game!";
-
-        // Logic: Winner gets 50, Loser gets 10
-        // For simplicity in this version, we trust the client's result
-        // or you can compare scores if you stored them in a DB.
-        
-        if (score >= 7) { // Example: High performance bonus
-            xpGained = 50;
-            resultMessage = "Victory! You dominated the Arena.";
-        }
-
-        await pool.query(
-            'UPDATE users SET exp = COALESCE(exp, 0) + $1, points = points + $1 WHERE id = $2',
-            [xpGained, userId]
+        const geminiRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        temperature: 0.7,
+                        maxOutputTokens: 4000,
+                    }
+                })
+            }
         );
 
-        res.json({ success: true, xpGained, message: resultMessage });
-    } catch (err) {
-        console.error("Battle Finish Error:", err);
-        res.status(500).json({ success: false });
-    }
-});
-
-app.post('/update-score', async (req, res) => {
-    const { score, opponentId } = req.body;
-    
-    // Find the opponent's active SSE stream
-    const opponentStream = clients.get(opponentId);
-
-    if (opponentStream) {
-        // PUSH data to the opponent only
-        opponentStream.write(`data: ${JSON.stringify({ 
-            type: 'opponent_update', 
-            newScore: score 
-        })}\n\n`);
-    }
-
-    res.sendStatus(200);
-});
-
-let waitingQueue = null; // Stores the {id, username, res} of the first person waiting
-
-app.post('/battle/join', async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-
-    const userId = req.user.id;
-    const username = req.user.username;
-
-    // 1. If someone is already waiting, pair them up
-    if (waitingQueue && waitingQueue.id !== userId) {
-        const opponent = waitingQueue;
-        waitingQueue = null; // Clear the queue
-
-        try {
-            // Fetch 10 random riddles for the battle
-            const riddles = await pool.query('SELECT * FROM riddles ORDER BY RANDOM() LIMIT 10');
-            const matchId = `match_${Date.now()}`;
-
-            // 2. Alert Player 1 (The one who was waiting) via their SSE stream
-            const player1Stream = clients.get(opponent.id);
-            if (player1Stream) {
-                player1Stream.write(`data: ${JSON.stringify({
-                    type: 'match_start',
-                    matchId,
-                    opponentId: userId,
-                    opponentName: username,
-                    riddles: riddles.rows
-                })}\n\n`);
-            }
-
-            // 3. Return data to Player 2 (The one who just joined)
-            return res.json({
-                status: 'already_matched',
-                matchId,
-                opponentId: opponent.id,
-                opponentName: opponent.username,
-                riddles: riddles.rows
+        if (!geminiRes.ok) {
+            const errText = await geminiRes.text();
+            return res.status(500).json({ 
+                success: false, 
+                error: `Gemini API error: ${geminiRes.status} ${errText}` 
             });
-
-        } catch (err) {
-            console.error(err);
-            return res.status(500).json({ error: "Matchmaking failed" });
         }
-    } else {
-        // 2. Nobody is waiting, so this player becomes the waitingPlayer
-        waitingQueue = { id: userId, username: username };
-        return res.json({ status: 'waiting', message: "Added to queue" });
-    }
-});
 
-app.get('/dashboard', async (req, res) => {
-    if (!req.isAuthenticated()) return res.redirect('/login');
+        const geminiData = await geminiRes.json();
+        const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || "";
 
-    try {
-        // 1. Get current rank
-        const rankResult = await pool.query(`
-            SELECT COUNT(*) + 1 AS rank 
-            FROM users 
-            WHERE current_level > $1 
-            OR (current_level = $1 AND exp > $2)
-        `, [req.user.current_level, req.user.exp || 0]);
+        // Extract JSON from the response (strip markdown code blocks if present)
+        let jsonText = rawText.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
 
-        const currentRank = parseInt(rankResult.rows[0].rank);
-        
-        // 2. Check if rank dropped (the number got bigger)
-        let rankAlert = false;
-        if (req.session.lastRank && currentRank > req.session.lastRank) {
-            rankAlert = true;
+        let generatedRiddles;
+        try {
+            generatedRiddles = JSON.parse(jsonText);
+        } catch (parseErr) {
+            // Try to find array within text
+            const arrayMatch = jsonText.match(/\[[\s\S]*\]/);
+            if (!arrayMatch) {
+                return res.status(500).json({ 
+                    success: false, 
+                    error: "Failed to parse AI response as JSON" 
+                });
+            }
+            generatedRiddles = JSON.parse(arrayMatch[0]);
         }
-        
-        // 3. Update session with newest rank
-        req.session.lastRank = currentRank;
 
-        res.render('dashboard', {
-            user: req.user,
-            rank: currentRank,
-            rankAlert: rankAlert
+        // Normalize: ensure answer is a single letter A-D
+        const normalized = generatedRiddles.map(r => ({
+            question: r.question || "",
+            option_a: r.option_a || "",
+            option_b: r.option_b || "",
+            option_c: r.option_c || "",
+            option_d: r.option_d || "",
+            answer: String(r.answer || "").trim().toUpperCase().charAt(0)
+        })).filter(r => r.question && r.option_a && r.option_b && r.option_c && r.option_d && /^[ABCD]$/.test(r.answer));
+
+        res.json({ 
+            success: true, 
+            count: normalized.length,
+            riddles: normalized 
         });
     } catch (err) {
-        console.error(err);
-        res.redirect('/');
+        console.error("AI Generation Error:", err);
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 

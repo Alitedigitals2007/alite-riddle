@@ -47,6 +47,47 @@
         .timer-danger { stroke: #ef4444 !important; }
         .text-danger { color: #ef4444 !important; animation: heartBeat 0.5s infinite; }
         @keyframes heartBeat { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        /* --- PLOT TWIST STYLES --- */
+        .twist-banner { 
+            padding: 0.5rem 1rem; border-radius: 0.75rem; font-weight: 800; 
+            font-size: 0.85rem; text-align: center; margin-bottom: 1rem; 
+            animation: twistPulse 2s infinite;
+        }
+        @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        .twist-boss { background: #7f1d1d; color: #fecaca; border: 2px solid #ef4444; }
+        .twist-liar { background: #92400e; color: #fef3c7; border: 2px solid #d97706; }
+        .twist-double { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; }
+        .twist-time { background: #111827; color: #fbbf24; border: 2px solid #f59e0b; }
+        .twist-mirror { background: #4c1d95; color: #ede9fe; border: 2px solid #8b5cf6; }
+        .twist-glitch { background: #0d9488; color: #ccfbf1; border: 2px solid #14b8a6; }
+        .twist-amnesia { background: #3f6212; color: #dcfce7; border: 2px solid #65a30d; }
+
+        .liar-badge { 
+            background: #ef4444; color: white; font-size: 10px; font-weight: 900; 
+            padding: 2px 6px; border-radius: 4px; margin-left: 6px; 
+            animation: shake 0.5s infinite;
+        }
+        .mirror-text { transform: scaleX(-1); display: inline-block; }
+        .mirror-container { transform: scaleX(-1); }
+
+        .boss-strikes { 
+            display: inline-flex; gap: 4px; margin-left: 8px; 
+        }
+        .strike { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+        .strike.empty { background: #374151; box-shadow: none; }
+
+        .glitch-option { animation: glitchShift 0.3s ease-in-out; }
+        @keyframes glitchShift { 
+            0% { transform: translate(0); } 
+            25% { transform: translate(-4px, 2px); } 
+            50% { transform: translate(4px, -2px); } 
+            75% { transform: translate(-2px, 4px); } 
+            100% { transform: translate(0); } 
+        }
+
+        .amnesia-fade { opacity: 0.3; pointer-events: none; transition: opacity 0.5s; }
+        .double-banner { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50">
@@ -66,8 +107,41 @@
         <div class="text-right">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-slate-400 block">Level</span>
             <span class="text-xl md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
+            <% if (activeTwist === 'boss') { %>
+                <div class="mt-1">
+                    <span class="text-[9px] font-black text-red-500 uppercase block mb-1">BOSS STRIKES</span>
+                    <div class="boss-strikes">
+                        <% for(let s=0; s<3; s++) { %>
+                            <span class="strike <%= s < (twistStrikes||0) ? '' : 'empty' %>"></span>
+                        <% } %>
+                    </div>
+                </div>
+            <% } %>
+            <% if (activeTwist === 'timeThief' && timePenalty > 0) { %>
+                <div class="mt-1 text-[9px] font-black text-yellow-500">⏱️ -<%= timePenalty %>s Time Penalty</div>
+            <% } %>
+            <% if (activeTwist === 'double' && user.current_level >= 5) { %>
+                <div class="mt-1 double-banner text-[9px] font-black px-2 py-1 rounded inline-block">💀 DOUBLE OR NOTHING</div>
+            <% } %>
         </div>
     </nav>
+
+    <!-- Twist Banner -->
+    <% if (activeTwist === 'boss') { %>
+        <div class="twist-banner twist-boss">👹 BOSS BATTLE — 3 strikes and you drop a level!</div>
+    <% } else if (activeTwist === 'liar') { %>
+        <div class="twist-banner twist-liar">🤥 LIAR LEVEL — One option is lying. Trust your gut!</div>
+    <% } else if (activeTwist === 'double') { %>
+        <div class="twist-banner twist-double">💀 DOUBLE OR NOTHING — Wrong answer wipes your level progress!</div>
+    <% } else if (activeTwist === 'timeThief') { %>
+        <div class="twist-banner twist-time">⏱️ TIME THIEF — Every wrong answer steals 5 seconds!</div>
+    <% } else if (activeTwist === 'mirror') { %>
+        <div class="twist-banner twist-mirror">🪞 MIRROR MODE — The question is reversed!</div>
+    <% } else if (activeTwist === 'glitch') { %>
+        <div class="twist-banner twist-glitch">🌀 GLITCH — Options keep shifting!</div>
+    <% } else if (activeTwist === 'amnesia') { %>
+        <div class="twist-banner twist-amnesia">🧠 AMNESIA — Previous answers fade away!</div>
+    <% } %>
 
     <main class="flex-grow flex items-center justify-center p-4 md:p-6">
         <div class="max-w-2xl w-full">
@@ -83,15 +157,24 @@
 
                 <div class="relative z-10 pr-12 md:pr-20">
                     <span class="text-cyan-500 font-bold text-xs md:text-sm tracking-tighter block mb-2">SOLO CHALLENGE</span>
-                    <h2 class="text-xl md:text-3xl font-extrabold text-slate-900 leading-tight"><%= riddle.question %></h2>
+                    <% if (activeTwist === 'mirror') { %>
+                        <div class="mirror-container">
+                            <h2 class="text-xl md:text-3xl font-extrabold text-slate-900 leading-tight mirror-text"><%= riddle.question.split('').reverse().join('') %></h2>
+                        </div>
+                    <% } else { %>
+                        <h2 class="text-xl md:text-3xl font-extrabold text-slate-900 leading-tight"><%= riddle.question %></h2>
+                    <% } %>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5">
                 <% ['A', 'B', 'C', 'D'].forEach(letter => { %>
-                    <button onclick="checkAnswer('<%= letter %>', this)" class="option-btn group" data-choice="<%= letter %>">
+                    <button onclick="checkAnswer('<%= letter %>', this)" class="option-btn group <%= activeTwist === 'glitch' ? 'glitch-option' : '' %>" data-choice="<%= letter %>">
                         <span class="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-xl text-center leading-8 md:leading-10 font-black text-slate-500 mr-4 group-hover:bg-cyan-500 group-hover:text-white transition-colors"><%= letter %></span>
                         <span class="text-sm md:text-base font-bold text-slate-700"><%= riddle['option_' + letter.toLowerCase()] %></span>
+                        <% if (activeTwist === 'liar' && liarOption === letter) { %>
+                            <span class="liar-badge">TRUST ME 🤥</span>
+                        <% } %>
                     </button>
                 <% }) %>
             </div>
@@ -131,8 +214,14 @@
             }
         }
 
+        // --- TWIST STATE ---
+        const activeTwist = '<%= activeTwist || 'none' %>';
+        const timePenalty = <%= timePenalty || 0 %>;
+        let glitchInterval = null;
+        let answeredThisQuestion = false;
+
         // --- TIMER LOGIC ---
-        let timeLeft = 15;
+        let timeLeft = 15 - timePenalty;
         const totalTime = 15;
         const circumference = 226;
         let isActive = true;
@@ -156,9 +245,23 @@
             if (timeLeft <= 0) handleFinish("TIME EXPIRED!");
         }, 1000);
 
+        // --- GLITCH TWIST: shuffle option positions every 2 seconds ---
+        if (activeTwist === 'glitch') {
+            glitchInterval = setInterval(() => {
+                const grid = document.querySelector('.grid.grid-cols-1.md\\:grid-cols-2');
+                const btns = Array.from(grid.children);
+                for (let i = btns.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    grid.appendChild(btns[j]);
+                }
+            }, 2000);
+        }
+
         async function checkAnswer(choice, btn) {
             if (!isActive) return;
             isActive = false;
+            answeredThisQuestion = true;
+            if (glitchInterval) clearInterval(glitchInterval);
             document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
 
             try {
@@ -173,6 +276,40 @@
                 document.querySelectorAll('.option-btn').forEach(b => {
                     if(b.getAttribute('data-choice') === data.correctLetter) b.classList.add('correct');
                 });
+
+                // --- TWIST EFFECTS ---
+
+                // Amnesia: fade out the current question and options after answering
+                if (activeTwist === 'amnesia') {
+                    document.getElementById('gameBox').classList.add('amnesia-fade');
+                }
+
+                // Show twist effect message
+                if (data.twistEffect) {
+                    const twistMsg = document.createElement('div');
+                    twistMsg.className = 'mt-4 text-center font-black text-sm animate-bounce';
+                    if (data.twistEffect.type === 'timeThief') {
+                        twistMsg.innerHTML = `<span class='text-yellow-500'>${data.twistEffect.message}</span>`;
+                    } else if (data.twistEffect.type === 'boss') {
+                        twistMsg.innerHTML = `<span class='text-red-500'>${data.twistEffect.message}</span>`;
+                        // Update strike visuals
+                        const strikes = document.querySelectorAll('.strike');
+                        strikes.forEach((s, i) => {
+                            if (i < data.twistEffect.strikes) s.classList.remove('empty');
+                        });
+                    } else if (data.twistEffect.type === 'double') {
+                        twistMsg.innerHTML = `<span class='text-purple-500'>${data.twistEffect.message}</span>`;
+                    } else {
+                        twistMsg.innerHTML = `<span class='text-slate-500'>${data.twistEffect.message}</span>`;
+                    }
+                    document.getElementById('feedback').parentElement.insertBefore(twistMsg, document.getElementById('nextBtn'));
+                }
+
+                if (data.bossDefeat) {
+                    document.getElementById('feedback').innerHTML = `<span class='text-red-600 font-black text-xl'>${data.message}</span>`;
+                    document.getElementById('nextBtn').innerText = "Retry Level →";
+                    return;
+                }
 
                 if (data.success) {
                     playSound('correct');
