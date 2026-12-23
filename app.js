@@ -131,8 +131,8 @@ app.get('/', (req, res) => {
 });
 
 // Admin Page (For later)
-// Updated Admin Route with Stats
-app.get('/admin', isLoggedIn, isAdmin, async (req, res) => {
+// Updated Admin Route with Stats - Password is the only gate
+app.get('/admin', isAdmin, async (req, res) => {
     try {
         const questionCount = await pool.query('SELECT COUNT(*) FROM riddles');
         const userCount = await pool.query('SELECT COUNT(*) FROM users'); // Assumes you have a users table
@@ -148,7 +148,7 @@ app.get('/admin', isLoggedIn, isAdmin, async (req, res) => {
 });
 
 // Admin Import Logic (POST)
-app.post('/admin/import', isLoggedIn, isAdmin, async (req, res) => {
+app.post('/admin/import', isAdmin, async (req, res) => {
     const { riddles } = req.body; // Expecting an array of riddles
     if (!Array.isArray(riddles) || riddles.length === 0) {
         return res.status(400).json({ success: false, error: "Please provide a non-empty array of riddles" });
@@ -272,12 +272,18 @@ function isLoggedIn(req, res, next) {
     res.redirect('/signin');
 }
 
-// Admin protection middleware
+// Admin protection middleware - shows lock screen if not authenticated
 function isAdmin(req, res, next) {
     if (req.session && req.session.isAdmin) {
         return next();
     }
-    res.status(403).json({ success: false, error: "Admin access required" });
+    // Render admin page with lock screen visible
+    res.render('admin', { 
+        questions: 0, 
+        users: 0, 
+        error: null,
+        locked: true 
+    });
 }
 
 // Plot Twist Assignment
@@ -631,7 +637,7 @@ app.post('/gauntlet/complete', async (req, res) => {
 // --- AI (GEMINI) QUESTION GENERATION ---
 
 // Admin sets Gemini API key from dashboard
-app.post('/admin/set-api-key', isLoggedIn, isAdmin, (req, res) => {
+app.post('/admin/set-api-key', isAdmin, (req, res) => {
     const { apiKey } = req.body;
     if (!apiKey || apiKey.trim().length < 10) {
         return res.status(400).json({ success: false, error: "Invalid API key" });
@@ -641,7 +647,7 @@ app.post('/admin/set-api-key', isLoggedIn, isAdmin, (req, res) => {
 });
 
 // Admin generates riddles using Gemini AI
-app.post('/admin/ai-generate', isLoggedIn, isAdmin, async (req, res) => {
+app.post('/admin/ai-generate', isAdmin, async (req, res) => {
     const { topic, count, difficulty } = req.body;
     const apiKey = req.session.geminiApiKey || process.env.GEMINI_API_KEY;
 

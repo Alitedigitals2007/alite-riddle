@@ -7,8 +7,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f0f9ff; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
-        
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+
         /* Floating Animation for Desktop */
         @media (min-width: 768px) {
             @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
@@ -20,6 +20,7 @@
             background: white; border: 2px solid #e2e8f0; border-radius: 1.25rem; 
             padding: 1.25rem; font-weight: 700; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
             width: 100%; text-align: left; position: relative; display: flex; align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
         }
         .option-btn:active:not(:disabled) { transform: scale(0.98); background-color: #f8fafc; }
         .option-btn:hover:not(:disabled):not(:active) { border-color: #06b6d4; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); }
@@ -50,50 +51,53 @@
 
         /* --- PLOT TWIST STYLES --- */
         .twist-banner { 
-            padding: 0.5rem 1rem; border-radius: 0.75rem; font-weight: 800; 
-            font-size: 0.85rem; text-align: center; margin-bottom: 1rem; 
-            animation: twistPulse 2s infinite;
+            padding: 0.75rem 1.5rem; border-radius: 1rem; font-weight: 900; 
+            font-size: 0.9rem; text-align: center; margin-bottom: 1rem; 
+            animation: twistPulse 2s infinite; letter-spacing: 0.02em;
         }
-        @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
-        .twist-boss { background: #7f1d1d; color: #fecaca; border: 2px solid #ef4444; }
-        .twist-liar { background: #92400e; color: #fef3c7; border: 2px solid #d97706; }
-        .twist-double { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; }
-        .twist-time { background: #111827; color: #fbbf24; border: 2px solid #f59e0b; }
-        .twist-mirror { background: #4c1d95; color: #ede9fe; border: 2px solid #8b5cf6; }
-        .twist-glitch { background: #0d9488; color: #ccfbf1; border: 2px solid #14b8a6; }
-        .twist-amnesia { background: #3f6212; color: #dcfce7; border: 2px solid #65a30d; }
+        @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
+        .twist-boss { background: #7f1d1d; color: #fecaca; border: 2px solid #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
+        .twist-liar { background: #92400e; color: #fef3c7; border: 2px solid #d97706; box-shadow: 0 0 20px rgba(217, 119, 6, 0.3); }
+        .twist-double { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; box-shadow: 0 0 20px rgba(99, 102, 241, 0.3); }
+        .twist-time { background: #111827; color: #fbbf24; border: 2px solid #f59e0b; box-shadow: 0 0 20px rgba(245, 158, 11, 0.3); }
+        .twist-mirror { background: #4c1d95; color: #ede9fe; border: 2px solid #8b5cf6; box-shadow: 0 0 20px rgba(139, 92, 246, 0.3); }
+        .twist-glitch { background: #0d9488; color: #ccfbf1; border: 2px solid #14b8a6; box-shadow: 0 0 20px rgba(20, 184, 166, 0.3); }
+        .twist-amnesia { background: #3f6212; color: #dcfce7; border: 2px solid #65a30d; box-shadow: 0 0 20px rgba(101, 163, 13, 0.3); }
 
         .liar-badge { 
             background: #ef4444; color: white; font-size: 10px; font-weight: 900; 
-            padding: 2px 6px; border-radius: 4px; margin-left: 6px; 
+            padding: 2px 8px; border-radius: 4px; margin-left: 8px; 
             animation: shake 0.5s infinite;
         }
         .mirror-text { transform: scaleX(-1); display: inline-block; }
         .mirror-container { transform: scaleX(-1); }
 
         .boss-strikes { 
-            display: inline-flex; gap: 4px; margin-left: 8px; 
+            display: inline-flex; gap: 6px; margin-left: 10px; 
         }
-        .strike { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px #ef4444; }
-        .strike.empty { background: #374151; box-shadow: none; }
+        .strike { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+        .strike.empty { background: #cbd5e1; box-shadow: none; }
 
         .glitch-option { animation: glitchShift 0.3s ease-in-out; }
         @keyframes glitchShift { 
             0% { transform: translate(0); } 
-            25% { transform: translate(-4px, 2px); } 
-            50% { transform: translate(4px, -2px); } 
-            75% { transform: translate(-2px, 4px); } 
+            25% { transform: translate(-3px, 2px); } 
+            50% { transform: translate(3px, -2px); } 
+            75% { transform: translate(-2px, 3px); } 
             100% { transform: translate(0); } 
         }
 
-        .amnesia-fade { opacity: 0.3; pointer-events: none; transition: opacity 0.5s; }
+        .amnesia-fade { opacity: 0.2; pointer-events: none; transition: opacity 0.4s; }
         .double-banner { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; }
+
+        /* Nav pill */
+        .nav-pill { background: white; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 0.5rem 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50">
 
-    <nav class="p-4 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full">
-        <a href="/level-map" class="bg-white px-4 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-sm hover:text-cyan-600 transition">← Map</a>
+    <nav class="p-4 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full nav-pill">
+        <a href="/level-map" class="bg-white px-4 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-sm hover:text-cyan-600 transition flex items-center gap-2">← Map</a>
         
         <div class="flex flex-col items-center">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-cyan-600 tracking-widest">Question <%= qNumber %> / 10</span>
@@ -106,19 +110,18 @@
 
         <div class="text-right">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-slate-400 block">Level</span>
-            <span class="text-xl md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
-            <% if (activeTwist === 'boss') { %>
-                <div class="mt-1">
-                    <span class="text-[9px] font-black text-red-500 uppercase block mb-1">BOSS STRIKES</span>
-                    <div class="boss-strikes">
+            <div class="flex items-baseline gap-1">
+                <span class="text-xl md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
+                <% if (activeTwist === 'boss') { %>
+                    <div class="boss-strikes ml-2">
                         <% for(let s=0; s<3; s++) { %>
                             <span class="strike <%= s < (twistStrikes||0) ? '' : 'empty' %>"></span>
                         <% } %>
                     </div>
-                </div>
-            <% } %>
+                <% } %>
+            </div>
             <% if (activeTwist === 'timeThief' && timePenalty > 0) { %>
-                <div class="mt-1 text-[9px] font-black text-yellow-500">⏱️ -<%= timePenalty %>s Time Penalty</div>
+                <div class="mt-1 text-[9px] font-black text-yellow-500 flex items-center gap-1">⏱️ <span>-<%= timePenalty %>s</span> Penalty</div>
             <% } %>
             <% if (activeTwist === 'double' && user.current_level >= 5) { %>
                 <div class="mt-1 double-banner text-[9px] font-black px-2 py-1 rounded inline-block">💀 DOUBLE OR NOTHING</div>
@@ -128,19 +131,19 @@
 
     <!-- Twist Banner -->
     <% if (activeTwist === 'boss') { %>
-        <div class="twist-banner twist-boss">👹 BOSS BATTLE — 3 strikes and you drop a level!</div>
+        <div class="twist-banner twist-boss max-w-5xl mx-auto px-4">👹 BOSS BATTLE — 3 strikes and you drop a level!</div>
     <% } else if (activeTwist === 'liar') { %>
-        <div class="twist-banner twist-liar">🤥 LIAR LEVEL — One option is lying. Trust your gut!</div>
+        <div class="twist-banner twist-liar max-w-5xl mx-auto px-4">🤥 LIAR LEVEL — One option is lying. Trust your gut!</div>
     <% } else if (activeTwist === 'double') { %>
-        <div class="twist-banner twist-double">💀 DOUBLE OR NOTHING — Wrong answer wipes your level progress!</div>
+        <div class="twist-banner twist-double max-w-5xl mx-auto px-4">💀 DOUBLE OR NOTHING — Wrong answer wipes your level progress!</div>
     <% } else if (activeTwist === 'timeThief') { %>
-        <div class="twist-banner twist-time">⏱️ TIME THIEF — Every wrong answer steals 5 seconds!</div>
+        <div class="twist-banner twist-time max-w-5xl mx-auto px-4">⏱️ TIME THIEF — Every wrong answer steals 5 seconds!</div>
     <% } else if (activeTwist === 'mirror') { %>
-        <div class="twist-banner twist-mirror">🪞 MIRROR MODE — The question is reversed!</div>
+        <div class="twist-banner twist-mirror max-w-5xl mx-auto px-4">🪞 MIRROR MODE — The question is reversed!</div>
     <% } else if (activeTwist === 'glitch') { %>
-        <div class="twist-banner twist-glitch">🌀 GLITCH — Options keep shifting!</div>
+        <div class="twist-banner twist-glitch max-w-5xl mx-auto px-4">🌀 GLITCH — Options keep shifting!</div>
     <% } else if (activeTwist === 'amnesia') { %>
-        <div class="twist-banner twist-amnesia">🧠 AMNESIA — Previous answers fade away!</div>
+        <div class="twist-banner twist-amnesia max-w-5xl mx-auto px-4">🧠 AMNESIA — Previous answers fade away!</div>
     <% } %>
 
     <main class="flex-grow flex items-center justify-center p-4 md:p-6">
@@ -167,7 +170,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5" id="optionsGrid">
                 <% ['A', 'B', 'C', 'D'].forEach(letter => { %>
                     <button onclick="checkAnswer('<%= letter %>', this)" class="option-btn group <%= activeTwist === 'glitch' ? 'glitch-option' : '' %>" data-choice="<%= letter %>">
                         <span class="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-xl text-center leading-8 md:leading-10 font-black text-slate-500 mr-4 group-hover:bg-cyan-500 group-hover:text-white transition-colors"><%= letter %></span>
@@ -181,9 +184,7 @@
 
             <div id="feedback" class="mt-8 text-center font-black text-xl md:text-2xl h-12 flex items-center justify-center"></div>
             
-            <button id="nextBtn" onclick="location.reload()" class="hidden mt-4 w-full bg-slate-900 text-white py-5 md:py-6 rounded-2xl md:rounded-[2rem] font-black uppercase tracking-widest hover:bg-cyan-600 transition-all shadow-lg active:scale-95">
-                Continue →
-            </button>
+            <button id="nextBtn" onclick="location.reload()" class="hidden mt-4 w-full bg-slate-900 text-white py-5 md:py-6 rounded-2xl md:rounded-[2rem] font-black uppercase tracking-widest hover:bg-cyan-600 transition-all shadow-lg active:scale-95">Continue →</button>
         </div>
     </main>
 
@@ -248,7 +249,7 @@
         // --- GLITCH TWIST: shuffle option positions every 2 seconds ---
         if (activeTwist === 'glitch') {
             glitchInterval = setInterval(() => {
-                const grid = document.querySelector('.grid.grid-cols-1.md\\:grid-cols-2');
+                const grid = document.getElementById('optionsGrid');
                 const btns = Array.from(grid.children);
                 for (let i = btns.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
@@ -308,6 +309,7 @@
                 if (data.bossDefeat) {
                     document.getElementById('feedback').innerHTML = `<span class='text-red-600 font-black text-xl'>${data.message}</span>`;
                     document.getElementById('nextBtn').innerText = "Retry Level →";
+                    document.getElementById('nextBtn').classList.remove('hidden');
                     return;
                 }
 

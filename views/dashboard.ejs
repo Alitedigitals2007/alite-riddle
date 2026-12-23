@@ -8,21 +8,24 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f0f9ff; color: #1e293b; }
-        .bento { background: white; border: 1px solid #e0f2fe; border-radius: 2.5rem; padding: 2rem; transition: all 0.3s ease; }
+        .bento { background: white; border: 1px solid #e0f2fe; border-radius: 2.5rem; padding: 2rem; transition: all 0.3s ease; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03); }
         .bento:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05); }
         .cyan-glow { box-shadow: 0 0 20px rgba(6, 182, 212, 0.2); }
-        @keyframes pulse-soft { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.1); opacity: 0.8; } }
+        @keyframes pulse-soft { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.8; } }
         .animate-pulse-soft { animation: pulse-soft 2s infinite; }
+        .glass-nav { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,0.5); }
     </style>
 </head>
 <body class="pb-10">
 
-    <nav class="max-w-6xl mx-auto p-8 flex justify-between items-center">
-        <div class="text-2xl font-black tracking-tighter text-slate-900">ALITE<span class="text-cyan-500">.</span></div>
-        <div class="flex items-center gap-4 bg-white px-4 py-2 rounded-2xl border border-slate-100 shadow-sm">
-            <span class="text-sm font-bold text-slate-500">Master <%= user.username %></span>
-            <div class="h-10 w-10 rounded-xl bg-cyan-500 text-white flex items-center justify-center font-black shadow-lg shadow-cyan-200">
-                <%= user.username.charAt(0).toUpperCase() %>
+    <nav class="glass-nav sticky top-0 z-40 p-6 mb-10">
+        <div class="max-w-6xl mx-auto flex justify-between items-center">
+            <div class="text-3xl font-black tracking-tighter text-slate-900">ALITE<span class="text-cyan-500">.</span></div>
+            <div class="flex items-center gap-4 bg-white px-4 py-2 rounded-2xl border border-slate-100 shadow-sm">
+                <span class="text-sm font-bold text-slate-500">Master <%= user.username %></span>
+                <div class="h-10 w-10 rounded-xl bg-cyan-500 text-white flex items-center justify-center font-black shadow-lg shadow-cyan-200">
+                    <%= user.username.charAt(0).toUpperCase() %>
+                </div>
             </div>
         </div>
     </nav>
@@ -37,20 +40,20 @@
                 <p class="text-slate-400 font-medium">Global Ranking: <span class="text-cyan-400 font-black">#<%= rank %></span></p>
             </div>
             <div class="flex flex-wrap gap-4 relative z-10">
-                <a href="/level-map" class="bg-cyan-500 px-8 py-4 rounded-2xl font-black text-white hover:bg-cyan-400 transition shadow-xl shadow-cyan-900/40 hover:scale-105 active:scale-95">
-                    🎮 OPEN MAP
+                <a href="/level-map" class="bg-cyan-500 px-8 py-4 rounded-2xl font-black text-white hover:bg-cyan-400 transition shadow-xl shadow-cyan-900/40 hover:scale-105 active:scale-95 flex items-center gap-2">
+                    🗺️ OPEN MAP
                 </a>
-                <a href="/gauntlet" class="bg-rose-500 px-8 py-4 rounded-2xl font-black text-white hover:bg-rose-400 transition shadow-xl shadow-rose-900/40 hover:scale-105 active:scale-95">
-                    ⏱️ GAUNTLET DRILL
-                </a>
-                <a href="/gauntlet" class="bg-white/10 backdrop-blur-md text-white px-8 py-4 rounded-2xl font-black hover:bg-white/20 transition border border-white/10">
+                <a href="/gauntlet" class="bg-rose-500 px-8 py-4 rounded-2xl font-black text-white hover:bg-rose-400 transition shadow-xl shadow-rose-900/40 hover:scale-105 active:scale-95 flex items-center gap-2">
                     ⏱️ GAUNTLET
+                </a>
+                <a href="/solo" class="bg-white/10 backdrop-blur-md text-white px-8 py-4 rounded-2xl font-black hover:bg-white/20 transition border border-white/10 flex items-center gap-2">
+                    🎮 SOLO
                 </a>
             </div>
         </div>
 
         <div class="md:col-span-4 bento flex flex-col justify-center text-center border-b-8 border-cyan-500">
-            <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Campaign Rank</p>
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Campaign Rank</p>
             <p class="text-7xl font-black text-slate-900 tracking-tighter"><span class="text-cyan-500 text-4xl">LVL</span><%= user.current_level %></p>
             <div class="mt-4 w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div class="bg-cyan-500 h-full transition-all duration-700" style="width: <%= Math.min(100, (user.current_level / 10) * 10) %>%"></div>
@@ -58,12 +61,12 @@
         </div>
 
         <div class="md:col-span-6 bento text-center">
-            <p class="text-xs font-black text-slate-400 uppercase mb-2 tracking-widest">Total Progress</p>
+            <p class="text-xs font-bold text-slate-400 uppercase mb-2 tracking-widest">Total Progress</p>
             <p class="text-4xl font-black text-slate-900"><%= user.points || 0 %> <span class="text-sm text-slate-300">PTS</span></p>
         </div>
 
         <div class="md:col-span-6 bento text-center">
-            <p class="text-xs font-black text-slate-400 uppercase mb-2 tracking-widest">Arena Status</p>
+            <p class="text-xs font-bold text-slate-400 uppercase mb-2 tracking-widest">Arena Status</p>
             <div class="flex items-center justify-center gap-2">
                 <div class="w-3 h-3 bg-emerald-500 rounded-full animate-pulse"></div>
                 <p class="text-4xl font-black text-emerald-600 uppercase tracking-tight">Ready</p>
