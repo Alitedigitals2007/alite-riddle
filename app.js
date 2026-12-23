@@ -5,7 +5,6 @@ require('dotenv').config();
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
 
 // 1. NEON DATABASE CONNECTION
 const pool = new Pool({
