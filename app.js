@@ -302,27 +302,50 @@ function isAdmin(req, res, next) {
     });
 }
 
-// Plot Twist Assignment — every round ALWAYS has a twist
-function assignTwist(levelNum) {
+// Twist logo/emoji map (shown in-game instead of a text explanation)
+const TWIST_EMOJI = {
+    boss: '👹', liar: '🤥', double: '💀', timeThief: '⏱️', mirror: '🪞', glitch: '🌀',
+    amnesia: '🧠', switch: '🔀', reshuffle: '🃏', removePoints: '💸', bonusRound: '🎰',
+    freeze: '❄️', reveal: '🔍', fakeTimer: '⏳', doubleAgent: '🕵️', shapeshifter: '👾',
+    lastChance: '☠️', blackout: '🌑', blur: '🌫️', heartbeat: '💓', possessed: '👻',
+    darkness: '🌚', goldenQuestion: '✨', lightningRound: '⚡', mysteryBox: '🎁',
+    suddenDeath: '💥', timeBank: '🏦', twoHeaded: '🐉', jackpot: '🎉'
+};
+
+const RANDOM_TWISTS = [
+    // original twists
+    'timeThief', 'mirror', 'glitch', 'amnesia', 'switch',
+    'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal',
+    // new twists
+    'fakeTimer', 'doubleAgent', 'shapeshifter', 'lastChance', 'blackout',
+    'blur', 'heartbeat', 'possessed', 'darkness', 'goldenQuestion',
+    'lightningRound', 'mysteryBox', 'suddenDeath', 'timeBank',
+    'twoHeaded', 'jackpot'
+];
+
+// Plot Twist Assignment — every round ALWAYS has a twist, never repeats last round's twist
+function assignTwist(levelNum, excludeTwist) {
     const level = parseInt(levelNum) || 1;
-    // Boss Battle every 10 levels
-    if (level % 10 === 0) return 'boss';
-    // Liar Level every 7 levels
-    if (level % 7 === 0) return 'liar';
-    // Double or Nothing every 5 levels
-    if (level % 5 === 0) return 'double';
-    // Every other level gets a random twist (never "none")
-    const randomTwists = [
-        // original twists
-        'timeThief', 'mirror', 'glitch', 'amnesia', 'switch',
-        'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal',
-        // new twists
-        'fakeTimer', 'doubleAgent', 'shapeshifter', 'lastChance', 'blackout',
-        'blur', 'heartbeat', 'possessed', 'darkness', 'goldenQuestion',
-        'lightningRound', 'mysteryBox', 'suddenDeath', 'timeBank',
-        'twoHeaded', 'jackpot'
-    ];
-    return randomTwists[Math.floor(Math.random() * randomTwists.length)];
+    let candidates;
+
+    // Special twists on milestone levels
+    if (level % 10 === 0) candidates = ['boss'];
+    else if (level % 7 === 0) candidates = ['liar'];
+    else if (level % 5 === 0) candidates = ['double'];
+    else candidates = RANDOM_TWISTS.slice();
+
+    // Never repeat the previous round's twist
+    if (excludeTwist) {
+        const filtered = candidates.filter(t => t !== excludeTwist);
+        if (filtered.length > 0) {
+            candidates = filtered;
+        } else {
+            // Milestone twist equals previous twist — fall back to a different random twist
+            candidates = RANDOM_TWISTS.filter(t => t !== excludeTwist);
+        }
+    }
+
+    return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 // Admin login
@@ -423,9 +446,10 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             req.session.current_q_index = 0;
         }
 
-        // 3. Assign twist once per level (normalize null -> 'none' so it never re-rolls)
+        // 3. Assign twist once per level (never repeat the previous round's twist)
         if (req.session.activeTwist == null) {
-            req.session.activeTwist = assignTwist(playingLevel) || 'none';
+            req.session.activeTwist = assignTwist(playingLevel, req.session.lastTwist) || 'none';
+            req.session.lastTwist = req.session.activeTwist;
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
         }
@@ -511,7 +535,7 @@ app.get('/solo', isLoggedIn, async (req, res) => {
         }
 
         // Time limit: lightning round = 5s, otherwise 15s adjusted by penalties/bonuses
-        let timeLimit = req.session.activeTwist === 'lightningRound' ? 5 : 15;
+        let timeLimit = req.session.activeTwist === 'lightningRound' ? 8 : 15;
         timeLimit -= (req.session.timePenalty || 0);
         timeLimit += (req.session.timeBonus || 0);
         req.session.timeBonus = 0; // Time Bank bonus is for this question only
@@ -541,6 +565,7 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             qNumber,
             totalQuestions,
             activeTwist: req.session.activeTwist,
+            twistEmoji: TWIST_EMOJI[req.session.activeTwist] || '🎭',
             liarOption,
             revealOption,
             optionOrder,
@@ -580,8 +605,9 @@ app.get('/start-level/:id', isLoggedIn, (req, res) => {
     req.session.correct_count = 0;
     req.session.streak = 0;
     req.session.playing_level = levelId;
-    // 2. Assign a plot twist for this level (normalize null -> 'none')
-    req.session.activeTwist = assignTwist(levelId) || 'none';
+    // 2. Assign a plot twist for this level (never repeat the previous round's twist)
+    req.session.activeTwist = assignTwist(levelId, req.session.lastTwist) || 'none';
+    req.session.lastTwist = req.session.activeTwist;
     req.session.twistStrikes = 0;
     req.session.timePenalty = 0;
     req.session.timeBonus = 0;
@@ -691,27 +717,27 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             if (!twistEffect) twistEffect = { type: 'timeBank', message: "⏳ +3 seconds banked for next question!" };
         }
 
-        // Remove Points twist: wrong answer removes points
+        // Remove Points twist: wrong answer removes points (kept mild: -5)
         if (activeTwist === 'removePoints' && !isCorrect) {
-            totalPoints = -10;
+            totalPoints = -5;
             totalXP = 0;
-            twistEffect = { type: 'removePoints', message: "💸 Lost 10 points!" };
+            twistEffect = { type: 'removePoints', message: "💸 Lost 5 points!" };
         }
 
-        // Time Thief: wrong answer steals 5 seconds from next question
+        // Time Thief: wrong answer steals 3 seconds from next question (capped at -6)
         if (activeTwist === 'timeThief' && !isCorrect) {
-            req.session.timePenalty = (req.session.timePenalty || 0) + 5;
+            req.session.timePenalty = Math.min((req.session.timePenalty || 0) + 3, 6);
             if (!twistEffect) twistEffect = { 
-                type: 'timeThief', penalty: 5, totalPenalty: req.session.timePenalty,
-                message: "⏱️ Time stolen: -5s on next question!" 
+                type: 'timeThief', penalty: 3, totalPenalty: req.session.timePenalty,
+                message: "⏱️ Time stolen: -3s on next question!" 
             };
         }
 
-        // Double or Nothing: after level 5, wrong answer loses all progress
+        // Double or Nothing: after level 5, wrong answer costs 2 correct answers (not all)
         const currentPlayingLevel = req.session.playing_level || req.user.current_level || 1;
         if (activeTwist === 'double' && !isCorrect && currentPlayingLevel >= 5) {
-            req.session.correct_count = 0;
-            if (!twistEffect) twistEffect = { type: 'double', message: "💀 You lost all progress for this level!" };
+            req.session.correct_count = Math.max(0, req.session.correct_count - 2);
+            if (!twistEffect) twistEffect = { type: 'double', message: "💀 Double or Nothing — lost 2 correct answers!" };
         }
 
         // Boss Battle: track strikes; 3 strikes = drop a level

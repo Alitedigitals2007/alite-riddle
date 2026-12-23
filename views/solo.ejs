@@ -52,14 +52,17 @@
         @keyframes heartBeat { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
 
         /* --- PLOT TWIST STYLES --- */
-        .twist-banner { 
-            padding: 0.65rem 1rem; border-radius: 1rem; font-weight: 900; 
-            font-size: 0.8rem; text-align: center; margin: 0.75rem auto; max-width: 42rem;
-            background: #1e293b; color: #e2e8f0; border: 2px solid #334155;
-            animation: twistPulse 2s infinite; letter-spacing: 0.01em;
+        .twist-logo {
+            width: 3rem; height: 3rem; border-radius: 9999px;
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            border: 2px solid #475569;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.6rem; margin: 0.75rem auto;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+            animation: twistPulse 2s infinite;
         }
-        @media (min-width: 768px) { .twist-banner { font-size: 0.95rem; padding: 0.75rem 1.5rem; } }
-        @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
+        @media (min-width: 768px) { .twist-logo { width: 3.5rem; height: 3.5rem; font-size: 1.9rem; } }
+        @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
 
         .liar-badge { 
             background: #ef4444; color: white; font-size: 9px; font-weight: 900; 
@@ -102,7 +105,7 @@
 
     <!-- Darkness twist overlay -->
     <% if (activeTwist === 'darkness') { %>
-        <div id="darknessOverlay" class="darkness-overlay" style="opacity:0.95"></div>
+        <div id="darknessOverlay" class="darkness-overlay" style="opacity:0.88"></div>
     <% } %>
 
     <nav class="p-3 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full nav-pill mx-3 md:mx-auto mt-3">
@@ -141,9 +144,9 @@
         </div>
     </nav>
 
-    <!-- Generic Twist Banner (do NOT name the twist) -->
+    <!-- Twist logo only (emoji, no twist name/text) -->
     <% if (activeTwist && activeTwist !== 'none') { %>
-        <div class="twist-banner mx-3">🎭 Mystery twist active — something feels off this round...</div>
+        <div class="twist-logo" title="Twist active"><%= twistEmoji || '🎭' %></div>
     <% } %>
 
     <main class="flex-grow flex items-center justify-center p-3 md:p-6">
@@ -308,7 +311,7 @@
         let tickMs = 1000;
         let isActive = true;
 
-        if (activeTwist === 'fakeTimer') tickMs = 667;
+        if (activeTwist === 'fakeTimer') tickMs = 750;
         if (activeTwist !== 'none') setTimeout(() => playSound('twist'), 300);
 
         // --- TIMER LOGIC ---
@@ -324,23 +327,23 @@
             setTimeout(() => { frozen = false; if (tt) tt.innerText = timeLeft; }, 5000);
         }
 
-        // Darkness twist: overlay fades away after a few seconds
+        // Darkness twist: overlay fades away after a short moment
         if (activeTwist === 'darkness') {
             const ov = document.getElementById('darknessOverlay');
             if (ov) {
-                setTimeout(() => { ov.style.opacity = '0'; setTimeout(() => ov.remove(), 1300); }, 2500);
+                setTimeout(() => { ov.style.opacity = '0'; setTimeout(() => ov.remove(), 1300); }, 2000);
             }
         }
 
-        // Blackout twist: question disappears briefly mid-question
+        // Blackout twist: question disappears briefly mid-question (mild: 1s)
         if (activeTwist === 'blackout') {
             setTimeout(() => {
                 const q = document.getElementById('questionText');
                 if (q) {
                     q.style.visibility = 'hidden';
-                    setTimeout(() => { q.style.visibility = 'visible'; }, 1500);
+                    setTimeout(() => { q.style.visibility = 'visible'; }, 1000);
                 }
-            }, 2500);
+            }, 3500);
         }
 
         function startTimer() {
@@ -360,15 +363,15 @@
                     const q = document.getElementById('questionText');
                     if (q) {
                         const progress = Math.max(0, (totalTime - timeLeft) / totalTime);
-                        q.style.filter = `blur(${Math.min(progress * 5, 5)}px)`;
+                        q.style.filter = `blur(${Math.min(progress * 3.5, 3.5)}px)`;
                     }
                 }
 
                 // Possessed twist: options jitter
                 if (activeTwist === 'possessed') {
                     document.querySelectorAll('.option-btn').forEach(b => {
-                        const dx = (Math.random() - 0.5) * 6;
-                        const dy = (Math.random() - 0.5) * 6;
+                        const dx = (Math.random() - 0.5) * 4;
+                        const dy = (Math.random() - 0.5) * 4;
                         b.style.transform = `translate(${dx}px, ${dy}px)`;
                     });
                 }
@@ -406,7 +409,7 @@
                     void b.offsetWidth;
                     b.classList.add('glitch-option');
                 });
-            }, 2000);
+            }, 3500);
         }
 
         // --- SHAPESHIFTER TWIST: swap two options once on first hover/tap ---
