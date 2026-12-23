@@ -4,36 +4,38 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Solo Mode | Alite Riddles</title>
+    <% if (locals.gaTrackingId) { %>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=<%= gaTrackingId %>"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<%= gaTrackingId %>');</script>
+    <% } %>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
 
-        /* Floating Animation for Desktop */
         @media (min-width: 768px) {
             @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
             .floating-card { animation: float 4s ease-in-out infinite; }
         }
 
-        /* Option Buttons */
         .option-btn { 
             background: white; border: 2px solid #e2e8f0; border-radius: 1.25rem; 
-            padding: 1.25rem; font-weight: 700; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
+            padding: 1rem; font-weight: 700; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
             width: 100%; text-align: left; position: relative; display: flex; align-items: center;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02); min-height: 60px;
         }
+        @media (min-width: 768px) { .option-btn { padding: 1.25rem; } }
         .option-btn:active:not(:disabled) { transform: scale(0.98); background-color: #f8fafc; }
         .option-btn:hover:not(:disabled):not(:active) { border-color: #06b6d4; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); }
 
-        /* Result States */
         .correct { background: #cffafe !important; border-color: #06b6d4 !important; color: #083344 !important; animation: pulse-cyan 0.5s ease-in-out; }
         .wrong { background: #fee2e2 !important; border-color: #ef4444 !important; color: #7f1d1d !important; animation: shake 0.4s; }
+        .revealed { opacity: 0.3; text-decoration: line-through; pointer-events: none; }
 
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
         @keyframes pulse-cyan { 0% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(6, 182, 212, 0); } 100% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0); } }
 
-        /* CIRCULAR CLOCK */
-        .timer-container { position: absolute; top: 1rem; right: 1rem; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; z-index: 20; }
+        .timer-container { position: absolute; top: 1rem; right: 1rem; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; z-index: 20; }
         @media (min-width: 768px) { .timer-container { width: 80px; height: 80px; top: 1.5rem; right: 1.5rem; } }
         
         .timer-svg { transform: rotate(-90deg); width: 100%; height: 100%; }
@@ -42,7 +44,7 @@
             fill: none; stroke: #06b6d4; stroke-width: 6; stroke-linecap: round; 
             stroke-dasharray: 226; stroke-dashoffset: 0; transition: stroke-dashoffset 1s linear, stroke 0.3s; 
         }
-        #timerText { position: absolute; font-weight: 900; font-size: 1.1rem; color: #0f172a; }
+        #timerText { position: absolute; font-weight: 900; font-size: 1rem; color: #0f172a; }
         @media (min-width: 768px) { #timerText { font-size: 1.5rem; } }
         
         .timer-danger { stroke: #ef4444 !important; }
@@ -51,10 +53,11 @@
 
         /* --- PLOT TWIST STYLES --- */
         .twist-banner { 
-            padding: 0.75rem 1.5rem; border-radius: 1rem; font-weight: 900; 
-            font-size: 0.9rem; text-align: center; margin-bottom: 1rem; 
-            animation: twistPulse 2s infinite; letter-spacing: 0.02em;
+            padding: 0.65rem 1rem; border-radius: 1rem; font-weight: 900; 
+            font-size: 0.8rem; text-align: center; margin: 0.75rem auto; max-width: 42rem;
+            animation: twistPulse 2s infinite; letter-spacing: 0.01em;
         }
+        @media (min-width: 768px) { .twist-banner { font-size: 0.95rem; padding: 0.75rem 1.5rem; } }
         @keyframes twistPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
         .twist-boss { background: #7f1d1d; color: #fecaca; border: 2px solid #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
         .twist-liar { background: #92400e; color: #fef3c7; border: 2px solid #d97706; box-shadow: 0 0 20px rgba(217, 119, 6, 0.3); }
@@ -63,19 +66,22 @@
         .twist-mirror { background: #4c1d95; color: #ede9fe; border: 2px solid #8b5cf6; box-shadow: 0 0 20px rgba(139, 92, 246, 0.3); }
         .twist-glitch { background: #0d9488; color: #ccfbf1; border: 2px solid #14b8a6; box-shadow: 0 0 20px rgba(20, 184, 166, 0.3); }
         .twist-amnesia { background: #3f6212; color: #dcfce7; border: 2px solid #65a30d; box-shadow: 0 0 20px rgba(101, 163, 13, 0.3); }
+        .twist-reshuffle { background: #831843; color: #fce7f3; border: 2px solid #db2777; box-shadow: 0 0 20px rgba(219, 39, 119, 0.3); }
+        .twist-remove { background: #450a0a; color: #fca5a5; border: 2px solid #b91c1c; box-shadow: 0 0 20px rgba(185, 28, 28, 0.3); }
+        .twist-bonus { background: #78350f; color: #fde68a; border: 2px solid #f59e0b; box-shadow: 0 0 20px rgba(245, 158, 11, 0.4); }
+        .twist-freeze { background: #0c4a6e; color: #bae6fd; border: 2px solid #0ea5e9; box-shadow: 0 0 20px rgba(14, 165, 233, 0.3); }
+        .twist-reveal { background: #365314; color: #d9f99d; border: 2px solid #84cc16; box-shadow: 0 0 20px rgba(132, 204, 22, 0.3); }
 
         .liar-badge { 
-            background: #ef4444; color: white; font-size: 10px; font-weight: 900; 
-            padding: 2px 8px; border-radius: 4px; margin-left: 8px; 
-            animation: shake 0.5s infinite;
+            background: #ef4444; color: white; font-size: 9px; font-weight: 900; 
+            padding: 2px 6px; border-radius: 4px; margin-left: auto; flex-shrink: 0;
+            animation: shake 0.5s infinite; white-space: nowrap;
         }
         .mirror-text { transform: scaleX(-1); display: inline-block; }
         .mirror-container { transform: scaleX(-1); }
 
-        .boss-strikes { 
-            display: inline-flex; gap: 6px; margin-left: 10px; 
-        }
-        .strike { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+        .boss-strikes { display: inline-flex; gap: 5px; margin-left: 8px; }
+        .strike { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px #ef4444; }
         .strike.empty { background: #cbd5e1; box-shadow: none; }
 
         .glitch-option { animation: glitchShift 0.3s ease-in-out; }
@@ -87,17 +93,26 @@
             100% { transform: translate(0); } 
         }
 
-        .amnesia-fade { opacity: 0.2; pointer-events: none; transition: opacity 0.4s; }
+        .amnesia-fade { opacity: 0.35; pointer-events: none; transition: opacity 0.4s; }
         .double-banner { background: #1e1b4b; color: #e0e7ff; border: 2px solid #6366f1; }
 
-        /* Nav pill */
-        .nav-pill { background: white; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 0.5rem 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); }
+        .nav-pill { background: rgba(255,255,255,0.85); backdrop-filter: blur(12px); border: 1px solid #e2e8f0; border-radius: 1.25rem; padding: 0.5rem 0.75rem; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        @media (min-width: 768px) { .nav-pill { padding: 0.75rem 1.25rem; } }
+
+        .streak-flame { animation: flicker 0.6s infinite alternate; }
+        @keyframes flicker { from { transform: scale(1); } to { transform: scale(1.15); } }
+
+        .points-float { animation: floatUp 1s ease-out forwards; }
+        @keyframes floatUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-30px); } }
+
+        .freeze-overlay { animation: freezeGlow 1.5s ease-in-out infinite; }
+        @keyframes freezeGlow { 0%, 100% { opacity: 0.4; } 50% { opacity: 0.8; } }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50">
 
-    <nav class="p-4 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full nav-pill">
-        <a href="/level-map" class="bg-white px-4 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-sm hover:text-cyan-600 transition flex items-center gap-2">← Map</a>
+    <nav class="p-3 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full nav-pill mx-3 md:mx-auto mt-3">
+        <a href="/level-map" class="bg-white px-3 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-xs md:text-sm hover:text-cyan-600 transition flex items-center gap-1">← Map</a>
         
         <div class="flex flex-col items-center">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-cyan-600 tracking-widest">Question <%= qNumber %> / 10</span>
@@ -110,46 +125,59 @@
 
         <div class="text-right">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-slate-400 block">Level</span>
-            <div class="flex items-baseline gap-1">
-                <span class="text-xl md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
+            <div class="flex items-baseline gap-1 justify-end">
+                <span class="text-lg md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
                 <% if (activeTwist === 'boss') { %>
-                    <div class="boss-strikes ml-2">
+                    <div class="boss-strikes">
                         <% for(let s=0; s<3; s++) { %>
                             <span class="strike <%= s < (twistStrikes||0) ? '' : 'empty' %>"></span>
                         <% } %>
                     </div>
                 <% } %>
             </div>
+            <div class="flex items-center gap-2 justify-end mt-0.5">
+                <span class="text-[9px] md:text-[10px] font-bold text-amber-500">⭐ <%= user.points || 0 %></span>
+                <% if (streak >= 2) { %>
+                    <span class="text-[9px] md:text-[10px] font-black text-orange-500 streak-flame">🔥 x<%= streak %></span>
+                <% } %>
+            </div>
             <% if (activeTwist === 'timeThief' && timePenalty > 0) { %>
-                <div class="mt-1 text-[9px] font-black text-yellow-500 flex items-center gap-1">⏱️ <span>-<%= timePenalty %>s</span> Penalty</div>
-            <% } %>
-            <% if (activeTwist === 'double' && user.current_level >= 5) { %>
-                <div class="mt-1 double-banner text-[9px] font-black px-2 py-1 rounded inline-block">💀 DOUBLE OR NOTHING</div>
+                <div class="mt-1 text-[9px] font-black text-yellow-500">⏱️ -<%= timePenalty %>s Penalty</div>
             <% } %>
         </div>
     </nav>
 
     <!-- Twist Banner -->
     <% if (activeTwist === 'boss') { %>
-        <div class="twist-banner twist-boss max-w-5xl mx-auto px-4">👹 BOSS BATTLE — 3 strikes and you drop a level!</div>
+        <div class="twist-banner twist-boss mx-3">👹 BOSS BATTLE — 3 strikes and you drop a level!</div>
     <% } else if (activeTwist === 'liar') { %>
-        <div class="twist-banner twist-liar max-w-5xl mx-auto px-4">🤥 LIAR LEVEL — One option is lying. Trust your gut!</div>
+        <div class="twist-banner twist-liar mx-3">🤥 LIAR LEVEL — One option is lying. Trust your gut!</div>
     <% } else if (activeTwist === 'double') { %>
-        <div class="twist-banner twist-double max-w-5xl mx-auto px-4">💀 DOUBLE OR NOTHING — Wrong answer wipes your level progress!</div>
+        <div class="twist-banner twist-double mx-3">💀 DOUBLE OR NOTHING — Wrong answer wipes your level progress!</div>
     <% } else if (activeTwist === 'timeThief') { %>
-        <div class="twist-banner twist-time max-w-5xl mx-auto px-4">⏱️ TIME THIEF — Every wrong answer steals 5 seconds!</div>
+        <div class="twist-banner twist-time mx-3">⏱️ TIME THIEF — Every wrong answer steals 5 seconds!</div>
     <% } else if (activeTwist === 'mirror') { %>
-        <div class="twist-banner twist-mirror max-w-5xl mx-auto px-4">🪞 MIRROR MODE — The question is reversed!</div>
+        <div class="twist-banner twist-mirror mx-3">🪞 MIRROR MODE — The question is reversed!</div>
     <% } else if (activeTwist === 'glitch') { %>
-        <div class="twist-banner twist-glitch max-w-5xl mx-auto px-4">🌀 GLITCH — Options keep shifting!</div>
+        <div class="twist-banner twist-glitch mx-3">🌀 GLITCH — Options keep shifting!</div>
     <% } else if (activeTwist === 'amnesia') { %>
-        <div class="twist-banner twist-amnesia max-w-5xl mx-auto px-4">🧠 AMNESIA — Previous answers fade away!</div>
+        <div class="twist-banner twist-amnesia mx-3">🧠 AMNESIA — Previous answers fade away!</div>
+    <% } else if (activeTwist === 'reshuffle') { %>
+        <div class="twist-banner twist-reshuffle mx-3">🔀 RESHUFFLE — Options are shuffled every question!</div>
+    <% } else if (activeTwist === 'removePoints') { %>
+        <div class="twist-banner twist-remove mx-3">💸 REMOVE POINTS — Wrong answers cost you 10 points!</div>
+    <% } else if (activeTwist === 'bonusRound') { %>
+        <div class="twist-banner twist-bonus mx-3">🎰 BONUS ROUND — Correct answers earn DOUBLE points!</div>
+    <% } else if (activeTwist === 'freeze') { %>
+        <div class="twist-banner twist-freeze mx-3">❄️ FREEZE — Your timer is frozen for the first 5 seconds!</div>
+    <% } else if (activeTwist === 'reveal') { %>
+        <div class="twist-banner twist-reveal mx-3">🔍 REVEAL — One wrong option is removed for free!</div>
     <% } %>
 
-    <main class="flex-grow flex items-center justify-center p-4 md:p-6">
+    <main class="flex-grow flex items-center justify-center p-3 md:p-6">
         <div class="max-w-2xl w-full">
             
-            <div id="gameBox" class="floating-card bg-white rounded-[2rem] md:rounded-[3rem] p-6 md:p-12 shadow-xl shadow-slate-200/50 border border-white mb-6 md:mb-10 relative overflow-hidden">
+            <div id="gameBox" class="floating-card bg-white rounded-[1.75rem] md:rounded-[3rem] p-5 md:p-12 shadow-xl shadow-slate-200/50 border border-white mb-4 md:mb-10 relative overflow-hidden">
                 <div class="timer-container">
                     <svg class="timer-svg" viewBox="0 0 80 80">
                         <circle class="timer-circle-bg" cx="40" cy="40" r="36"></circle>
@@ -158,23 +186,23 @@
                     <div id="timerText">15</div>
                 </div>
 
-                <div class="relative z-10 pr-12 md:pr-20">
+                <div class="relative z-10 pr-14 md:pr-20">
                     <span class="text-cyan-500 font-bold text-xs md:text-sm tracking-tighter block mb-2">SOLO CHALLENGE</span>
                     <% if (activeTwist === 'mirror') { %>
                         <div class="mirror-container">
-                            <h2 class="text-xl md:text-3xl font-extrabold text-slate-900 leading-tight mirror-text"><%= riddle.question.split('').reverse().join('') %></h2>
+                            <h2 class="text-lg md:text-3xl font-extrabold text-slate-900 leading-tight mirror-text"><%= riddle.question.split('').reverse().join('') %></h2>
                         </div>
                     <% } else { %>
-                        <h2 class="text-xl md:text-3xl font-extrabold text-slate-900 leading-tight"><%= riddle.question %></h2>
+                        <h2 class="text-lg md:text-3xl font-extrabold text-slate-900 leading-tight"><%= riddle.question %></h2>
                     <% } %>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5" id="optionsGrid">
-                <% ['A', 'B', 'C', 'D'].forEach(letter => { %>
-                    <button onclick="checkAnswer('<%= letter %>', this)" class="option-btn group <%= activeTwist === 'glitch' ? 'glitch-option' : '' %>" data-choice="<%= letter %>">
-                        <span class="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-xl text-center leading-8 md:leading-10 font-black text-slate-500 mr-4 group-hover:bg-cyan-500 group-hover:text-white transition-colors"><%= letter %></span>
-                        <span class="text-sm md:text-base font-bold text-slate-700"><%= riddle['option_' + letter.toLowerCase()] %></span>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 md:gap-5" id="optionsGrid">
+                <% optionOrder.forEach((letter, idx) => { %>
+                    <button onclick="checkAnswer('<%= letter %>', this)" class="option-btn group <%= activeTwist === 'glitch' ? 'glitch-option' : '' %> <%= (activeTwist === 'reveal' && revealOption === letter) ? 'revealed' : '' %>" data-choice="<%= letter %>">
+                        <span class="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 bg-slate-100 rounded-xl text-center leading-8 md:leading-10 font-black text-slate-500 mr-3 md:mr-4 group-hover:bg-cyan-500 group-hover:text-white transition-colors"><%= letter %></span>
+                        <span class="text-sm md:text-base font-bold text-slate-700 flex-1"><%= riddle['option_' + letter.toLowerCase()] %></span>
                         <% if (activeTwist === 'liar' && liarOption === letter) { %>
                             <span class="liar-badge">TRUST ME 🤥</span>
                         <% } %>
@@ -182,53 +210,125 @@
                 <% }) %>
             </div>
 
-            <div id="feedback" class="mt-8 text-center font-black text-xl md:text-2xl h-12 flex items-center justify-center"></div>
+            <div id="feedback" class="mt-6 md:mt-8 text-center font-black text-lg md:text-2xl min-h-[3rem] flex items-center justify-center"></div>
             
-            <button id="nextBtn" onclick="location.reload()" class="hidden mt-4 w-full bg-slate-900 text-white py-5 md:py-6 rounded-2xl md:rounded-[2rem] font-black uppercase tracking-widest hover:bg-cyan-600 transition-all shadow-lg active:scale-95">Continue →</button>
+            <button id="nextBtn" onclick="location.reload()" class="hidden mt-4 w-full bg-slate-900 text-white py-4 md:py-6 rounded-2xl md:rounded-[2rem] font-black uppercase tracking-widest hover:bg-cyan-600 transition-all shadow-lg active:scale-95 text-sm md:text-base">Continue →</button>
         </div>
     </main>
 
     <script>
         // --- SOUND ENGINE ---
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let audioCtx = null;
+        function getAudioCtx() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
         function playSound(type) {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain); gain.connect(audioCtx.destination);
-            
-            if(type === 'correct') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(523, audioCtx.currentTime);
-                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1);
-                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
-            } else if(type === 'wrong') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(200, audioCtx.currentTime);
-                osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2);
-                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
-            } else if(type === 'tick') {
-                osc.type = 'sine'; osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
-                gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
-                osc.start(); osc.stop(audioCtx.currentTime + 0.05);
-            }
+            try {
+                const ctx = getAudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain); gain.connect(ctx.destination);
+                const now = ctx.currentTime;
+
+                if(type === 'correct') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now); osc.stop(now + 0.25);
+                } else if(type === 'wrong') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.linearRampToValueAtTime(90, now + 0.25);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                } else if(type === 'tick') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(1200, now);
+                    gain.gain.setValueAtTime(0.015, now);
+                    osc.start(now); osc.stop(now + 0.05);
+                } else if(type === 'click') {
+                    osc.type = 'square'; osc.frequency.setValueAtTime(600, now);
+                    gain.gain.setValueAtTime(0.04, now);
+                    osc.start(now); osc.stop(now + 0.05);
+                } else if(type === 'levelUp') {
+                    // Ascending arpeggio
+                    const notes = [523, 659, 784, 1047];
+                    notes.forEach((freq, i) => {
+                        const o = ctx.createOscillator();
+                        const g = ctx.createGain();
+                        o.connect(g); g.connect(ctx.destination);
+                        o.type = 'sine';
+                        o.frequency.setValueAtTime(freq, now + i * 0.1);
+                        g.gain.setValueAtTime(0.12, now + i * 0.1);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.25);
+                        o.start(now + i * 0.1); o.stop(now + i * 0.1 + 0.25);
+                    });
+                } else if(type === 'twist') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+                    osc.frequency.exponentialRampToValueAtTime(300, now + 0.3);
+                    gain.gain.setValueAtTime(0.08, now);
+                    osc.start(now); osc.stop(now + 0.35);
+                } else if(type === 'streak') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, now);
+                    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now);
+                    osc.start(now); osc.stop(now + 0.15);
+                } else if(type === 'boss') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(60, now + 0.4);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                    osc.start(now); osc.stop(now + 0.5);
+                } else if(type === 'timeout') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(80, now + 0.5);
+                    gain.gain.setValueAtTime(0.1, now);
+                    osc.start(now); osc.stop(now + 0.5);
+                }
+            } catch(e) { /* audio not supported */ }
         }
 
         // --- TWIST STATE ---
         const activeTwist = '<%= activeTwist || 'none' %>';
         const timePenalty = <%= timePenalty || 0 %>;
         let glitchInterval = null;
-        let answeredThisQuestion = false;
+        let isActive = true;
+
+        // Play twist sound on load
+        if (activeTwist !== 'none' && activeTwist !== 'false') {
+            setTimeout(() => playSound('twist'), 300);
+        }
 
         // --- TIMER LOGIC ---
-        let timeLeft = 15 - timePenalty;
+        let timeLeft = Math.max(15 - timePenalty, 3);
         const totalTime = 15;
         const circumference = 226;
-        let isActive = true;
+        let frozen = false;
+
+        // Freeze twist: timer frozen for first 5 seconds
+        if (activeTwist === 'freeze') {
+            frozen = true;
+            const timerText = document.getElementById('timerText');
+            if (timerText) timerText.innerText = '❄️';
+            setTimeout(() => {
+                frozen = false;
+                if (timerText) timerText.innerText = timeLeft;
+            }, 5000);
+        }
 
         const timer = setInterval(() => {
             if (!isActive) return clearInterval(timer);
+            if (frozen) return;
             timeLeft--;
             
             const timerText = document.getElementById('timerText');
@@ -237,7 +337,7 @@
             timerText.innerText = timeLeft;
             circle.style.strokeDashoffset = circumference - (timeLeft / totalTime) * circumference;
 
-            if (timeLeft <= 5) {
+            if (timeLeft <= 5 && timeLeft > 0) {
                 circle.classList.add('timer-danger');
                 timerText.classList.add('text-danger');
                 playSound('tick');
@@ -255,14 +355,19 @@
                     const j = Math.floor(Math.random() * (i + 1));
                     grid.appendChild(btns[j]);
                 }
+                btns.forEach(b => {
+                    b.classList.remove('glitch-option');
+                    void b.offsetWidth;
+                    b.classList.add('glitch-option');
+                });
             }, 2000);
         }
 
         async function checkAnswer(choice, btn) {
             if (!isActive) return;
             isActive = false;
-            answeredThisQuestion = true;
             if (glitchInterval) clearInterval(glitchInterval);
+            playSound('click');
             document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
 
             try {
@@ -278,9 +383,7 @@
                     if(b.getAttribute('data-choice') === data.correctLetter) b.classList.add('correct');
                 });
 
-                // --- TWIST EFFECTS ---
-
-                // Amnesia: fade out the current question and options after answering
+                // Amnesia: fade out current question after answering
                 if (activeTwist === 'amnesia') {
                     document.getElementById('gameBox').classList.add('amnesia-fade');
                 }
@@ -288,41 +391,46 @@
                 // Show twist effect message
                 if (data.twistEffect) {
                     const twistMsg = document.createElement('div');
-                    twistMsg.className = 'mt-4 text-center font-black text-sm animate-bounce';
-                    if (data.twistEffect.type === 'timeThief') {
-                        twistMsg.innerHTML = `<span class='text-yellow-500'>${data.twistEffect.message}</span>`;
-                    } else if (data.twistEffect.type === 'boss') {
-                        twistMsg.innerHTML = `<span class='text-red-500'>${data.twistEffect.message}</span>`;
-                        // Update strike visuals
+                    twistMsg.className = 'mt-3 text-center font-black text-xs md:text-sm';
+                    let colorClass = 'text-slate-500';
+                    if (data.twistEffect.type === 'timeThief') colorClass = 'text-yellow-500';
+                    else if (data.twistEffect.type === 'boss') colorClass = 'text-red-500';
+                    else if (data.twistEffect.type === 'double') colorClass = 'text-purple-500';
+                    else if (data.twistEffect.type === 'removePoints') colorClass = 'text-red-600';
+                    else if (data.twistEffect.type === 'bonusRound') colorClass = 'text-amber-500';
+                    else if (data.twistEffect.type === 'amnesia') colorClass = 'text-green-700';
+                    twistMsg.innerHTML = `<span class='${colorClass}'>${data.twistEffect.message}</span>`;
+                    document.getElementById('feedback').parentElement.insertBefore(twistMsg, document.getElementById('nextBtn'));
+
+                    if (data.twistEffect.type === 'boss') {
                         const strikes = document.querySelectorAll('.strike');
                         strikes.forEach((s, i) => {
                             if (i < data.twistEffect.strikes) s.classList.remove('empty');
                         });
-                    } else if (data.twistEffect.type === 'double') {
-                        twistMsg.innerHTML = `<span class='text-purple-500'>${data.twistEffect.message}</span>`;
-                    } else {
-                        twistMsg.innerHTML = `<span class='text-slate-500'>${data.twistEffect.message}</span>`;
+                        playSound('boss');
                     }
-                    document.getElementById('feedback').parentElement.insertBefore(twistMsg, document.getElementById('nextBtn'));
                 }
 
                 if (data.bossDefeat) {
-                    document.getElementById('feedback').innerHTML = `<span class='text-red-600 font-black text-xl'>${data.message}</span>`;
+                    document.getElementById('feedback').innerHTML = `<span class='text-red-600 font-black text-lg md:text-xl'>${data.message}</span>`;
                     document.getElementById('nextBtn').innerText = "Retry Level →";
                     document.getElementById('nextBtn').classList.remove('hidden');
                     return;
                 }
 
                 if (data.success) {
-                    playSound('correct');
-                    document.getElementById('feedback').innerHTML = "<span class='text-cyan-600 tracking-tighter'>✨ CORRECT! +10 XP</span>";
+                    playSound(data.streak >= 3 ? 'streak' : 'correct');
+                    const pts = data.pointsAwarded > 0 ? `+${data.pointsAwarded} PTS` : '';
+                    document.getElementById('feedback').innerHTML = `<span class='text-cyan-600 tracking-tighter'>✨ CORRECT! ${pts}</span>`;
                 } else {
                     playSound('wrong');
                     btn.classList.add('wrong');
-                    document.getElementById('feedback').innerHTML = "<span class='text-rose-500'>WRONG!</span>";
+                    const pts = data.pointsAwarded < 0 ? ` ${data.pointsAwarded} PTS` : '';
+                    document.getElementById('feedback').innerHTML = `<span class='text-rose-500'>WRONG!${pts}</span>`;
                 }
 
                 if (data.levelUp) {
+                    playSound('levelUp');
                     document.getElementById('feedback').innerHTML = "<span class='text-cyan-700 animate-bounce'>🏆 LEVEL COMPLETE!</span>";
                 }
 
@@ -335,11 +443,14 @@
 
         function handleFinish(msg) {
             isActive = false;
-            playSound('wrong');
+            playSound('timeout');
             document.getElementById('feedback').innerHTML = `<span class='text-rose-500'>${msg}</span>`;
             document.getElementById('nextBtn').classList.remove('hidden');
             document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
         }
+
+        // Resume audio on first interaction (mobile browsers require this)
+        document.addEventListener('click', () => { getAudioCtx(); }, { once: true });
     </script>
 </body>
 </html>

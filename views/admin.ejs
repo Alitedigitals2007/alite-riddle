@@ -35,7 +35,7 @@
     </div>
 
     <!-- Main Content -->
-    <div id="mainContent" class="<%= locked ? 'hidden' : '' %> transition-opacity duration-700">
+    <div id="mainContent" class="<%= (typeof locked !== 'undefined' && locked) ? 'hidden' : '' %> transition-opacity duration-700">
         <nav class="glass-nav sticky top-0 z-40 p-6 mb-10">
             <div class="max-w-6xl mx-auto flex justify-between items-center">
                 <div class="font-extrabold text-xl tracking-tight text-slate-900">ALITE<span class="text-teal-600">.</span>ADMIN</div>
@@ -78,6 +78,29 @@
                         Save Key
                     </button>
                 </div>
+            </div>
+
+            <!-- Google Analytics Section -->
+            <div class="section-card">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h3 class="text-2xl font-black text-slate-900 flex items-center gap-2">📊 Google Analytics</h3>
+                        <p class="text-slate-500 text-sm mt-1">Track visitors and gameplay with Google Analytics.</p>
+                    </div>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Session only</span>
+                </div>
+                <div class="input-group mb-4">
+                    <input type="text" id="gaId" placeholder="G-XXXXXXXXXX" class="flex-1 p-4 rounded-2xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition text-slate-900 font-mono">
+                    <button onclick="setAnalytics()" class="bg-slate-900 text-white px-8 py-4 rounded-2xl font-black hover:bg-slate-800 transition-all active:scale-95 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                        Save ID
+                    </button>
+                    <button onclick="loadAnalytics()" class="bg-white text-slate-900 px-8 py-4 rounded-2xl font-black border border-slate-200 hover:bg-slate-50 transition-all active:scale-95">Refresh Stats</button>
+                </div>
+                <div id="analyticsStatus" class="hidden mb-4 p-4 rounded-2xl text-sm font-bold"></div>
+                <div id="analyticsData" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+                <div id="analyticsLists" class="mt-4"></div>
+                <p class="text-xs text-slate-400 mt-3">💡 The tracking ID is saved in your session. To inject the GA script for all visitors, also set <code class="bg-slate-100 px-1 rounded">GA_TRACKING_ID</code> in your Vercel environment variables.</p>
             </div>
 
             <!-- AI Generate Section -->
@@ -170,6 +193,87 @@
                 alert("Error connecting to server");
             }
         }
+
+        async function setAnalytics() {
+            const id = document.getElementById('gaId').value.trim();
+            if (!id) return alert("Please enter a tracking ID like G-XXXXXXXXXX");
+            try {
+                const res = await fetch('/admin/set-analytics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ trackingId: id })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert("Google Analytics ID saved for this session!");
+                    document.getElementById('gaId').value = "";
+                    loadAnalytics();
+                } else {
+                    alert(data.error || "Failed to save ID");
+                }
+            } catch (e) {
+                alert("Error connecting to server");
+            }
+        }
+
+        async function loadAnalytics() {
+            const status = document.getElementById('analyticsStatus');
+            const dataDiv = document.getElementById('analyticsData');
+            const listsDiv = document.getElementById('analyticsLists');
+            try {
+                const res = await fetch('/admin/analytics-data');
+                const result = await res.json();
+                if (!result.success) {
+                    status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";
+                    status.innerText = result.error || "Could not load analytics";
+                    return;
+                }
+                const s = result.stats;
+                dataDiv.innerHTML = `
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.totalUsers}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Total Users</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.totalRiddles}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Riddles</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.activePlayers}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Active Players</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.avgLevel}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Avg Level</p>
+                    </div>
+                `;
+                const topRows = s.topPlayers.map((p, i) => `
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="font-bold text-slate-700 text-sm">#${i+1} ${p.username}</span>
+                        <span class="text-xs text-slate-500">L${p.current_level} · ${p.points} pts · ${p.exp} XP</span>
+                    </div>
+                `).join('');
+                listsDiv.innerHTML = `
+                    <h4 class="font-black text-slate-900 text-sm mb-2 mt-4">🏆 Top Players</h4>
+                    ${topRows || '<p class="text-xs text-slate-400">No players yet</p>'}
+                    ${s.gaTrackingId ? `<p class="text-xs text-teal-600 font-bold mt-3">GA Tracking ID active: ${s.gaTrackingId}</p>` : ''}
+                `;
+                status.className = "hidden";
+            } catch (e) {
+                status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";
+                status.innerText = "Error loading analytics";
+            }
+        }
+
+        // Load analytics when admin unlocks
+        document.addEventListener('DOMContentLoaded', () => {
+            const check = setInterval(() => {
+                if (!document.getElementById('mainContent').classList.contains('hidden')) {
+                    loadAnalytics();
+                    clearInterval(check);
+                }
+            }, 1000);
+        });
 
         async function setApiKey() {
             const key = document.getElementById('geminiKey').value.trim();

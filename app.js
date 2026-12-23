@@ -123,6 +123,12 @@ app.use(express.static('public'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Expose Google Analytics tracking ID to all views
+app.use((req, res, next) => {
+    res.locals.gaTrackingId = (req.session && req.session.gaTrackingId) || process.env.GA_TRACKING_ID || null;
+    next();
+});
+
 // 3. ROUTES
 
 // Home Page
@@ -210,6 +216,14 @@ app.use(passport.initialize());
 // 3. MUST come after passport.initialize and BEFORE your routes
 app.use(passport.session());
 
+// Override GA tracking ID with admin-saved session value if present
+app.use((req, res, next) => {
+    if (req.session && req.session.gaTrackingId) {
+        res.locals.gaTrackingId = req.session.gaTrackingId;
+    }
+    next();
+});
+
 // 2. Google Strategy
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
@@ -295,9 +309,12 @@ function assignTwist(levelNum) {
     if (level % 7 === 0) return 'liar';
     // Double or Nothing every 5 levels
     if (level % 5 === 0) return 'double';
-    // Random twists with 30% chance
-    const randomTwists = ['timeThief', 'mirror', 'glitch', 'amnesia', 'switch'];
-    if (Math.random() < 0.3) {
+    // Random twists with 40% chance
+    const randomTwists = [
+        'timeThief', 'mirror', 'glitch', 'amnesia', 'switch',
+        'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal'
+    ];
+    if (Math.random() < 0.4) {
         return randomTwists[Math.floor(Math.random() * randomTwists.length)];
     }
     return null;
@@ -359,22 +376,22 @@ app.get('/leaderboard', async (req, res) => {
 
     try {
         // 1. Get the Top 50 players 
-        // Logic: Highest Level first, then highest EXP as a tie-breaker
+        // Logic: Highest Level first, then highest POINTS as a tie-breaker
         const leadersResult = await pool.query(`
-            SELECT username, current_level, exp 
+            SELECT username, current_level, points, exp 
             FROM users 
-            ORDER BY current_level DESC, exp DESC 
+            ORDER BY current_level DESC, points DESC, exp DESC 
             LIMIT 50
         `);
 
         // 2. Calculate the logged-in user's exact rank
-        // We count everyone who has a higher level OR (same level AND more exp)
+        // We count everyone who has a higher level OR (same level AND more points)
         const rankResult = await pool.query(`
             SELECT COUNT(*) + 1 AS rank 
             FROM users 
             WHERE current_level > $1 
-            OR (current_level = $1 AND exp > $2)
-        `, [req.user.current_level, req.user.exp || 0]);
+            OR (current_level = $1 AND points > $2)
+        `, [req.user.current_level, req.user.points || 0]);
 
         const userRank = rankResult.rows[0].rank;
 
@@ -438,6 +455,25 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             liarOption = wrongOptions[Math.floor(Math.random() * wrongOptions.length)];
         }
 
+        // Reveal twist: hide one wrong option
+        let revealOption = null;
+        if (req.session.activeTwist === 'reveal') {
+            const options = ['A', 'B', 'C', 'D'];
+            const correct = riddle.answer;
+            const wrongOptions = options.filter(o => o !== correct);
+            revealOption = wrongOptions[Math.floor(Math.random() * wrongOptions.length)];
+        }
+
+        // Reshuffle twist: regenerate option order on each render
+        let optionOrder = ['A', 'B', 'C', 'D'];
+        if (req.session.activeTwist === 'reshuffle') {
+            optionOrder = ['A', 'B', 'C', 'D'];
+            for (let i = optionOrder.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [optionOrder[i], optionOrder[j]] = [optionOrder[j], optionOrder[i]];
+            }
+        }
+
         // 5. Render with twist data
         res.render('solo', { 
             riddle, 
@@ -445,8 +481,11 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             qNumber: req.session.current_q_index + 1,
             activeTwist: req.session.activeTwist,
             liarOption,
+            revealOption,
+            optionOrder,
             timePenalty: req.session.timePenalty || 0,
-            twistStrikes: req.session.twistStrikes || 0
+            twistStrikes: req.session.twistStrikes || 0,
+            streak: req.session.streak || 0
         });
 
     } catch (err) {
@@ -481,6 +520,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
     
     // Initialize counters if they don't exist
     if (req.session.correct_count === undefined) req.session.correct_count = 0;
+    if (req.session.streak === undefined) req.session.streak = 0;
 
     try {
         const result = await pool.query('SELECT answer FROM riddles WHERE id = $1', [riddleId]);
@@ -488,7 +528,12 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         const userAns = String(selectedOption).trim().toUpperCase().charAt(0);
 
         const isCorrect = dbAns === userAns;
-        if (isCorrect) req.session.correct_count++;
+        if (isCorrect) {
+            req.session.correct_count++;
+            req.session.streak = (req.session.streak || 0) + 1;
+        } else {
+            req.session.streak = 0;
+        }
         
         // Move to next question index
         req.session.current_q_index++;
@@ -497,27 +542,65 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         let levelFinished = false;
         let message = isCorrect ? "Correct!" : "Wrong!";
         let twistEffect = null;
+        let pointsAwarded = isCorrect ? 10 : 0;
+        let xpAwarded = isCorrect ? 5 : 0;
 
-        // --- TWIST LOGIC ---
+        // --- POINTS SYSTEM ---
+        // Base points for correct answer
+        let totalPoints = pointsAwarded;
+        let totalXP = xpAwarded;
+
+        // Streak bonus
+        if (isCorrect && req.session.streak >= 3) {
+            const streakBonus = Math.floor(req.session.streak / 3) * 5;
+            totalPoints += streakBonus;
+            totalXP += streakBonus;
+            message = `Correct! 🔥 Streak x${req.session.streak} (+${streakBonus} bonus)`;
+        }
+
+        // Bonus Round twist: double points on correct
+        if (req.session.activeTwist === 'bonusRound' && isCorrect) {
+            totalPoints *= 2;
+            totalXP *= 2;
+            twistEffect = { 
+                type: 'bonusRound', 
+                message: "🎰 BONUS ROUND — Points doubled!" 
+            };
+        }
+
+        // Remove Points twist: wrong answer removes points
+        if (req.session.activeTwist === 'removePoints' && !isCorrect) {
+            const pointsLost = 10;
+            totalPoints = -pointsLost;
+            totalXP = 0;
+            twistEffect = { 
+                type: 'removePoints', 
+                message: `💸 Remove Points — Lost ${pointsLost} points!` 
+            };
+        }
 
         // Time Thief: wrong answer steals 5 seconds from next question
         if (req.session.activeTwist === 'timeThief' && !isCorrect) {
             req.session.timePenalty = (req.session.timePenalty || 0) + 5;
-            twistEffect = { 
-                type: 'timeThief', 
-                penalty: 5, 
-                totalPenalty: req.session.timePenalty,
-                message: "⏱️ Time Thief stole 5 seconds!" 
-            };
+            if (!twistEffect) {
+                twistEffect = { 
+                    type: 'timeThief', 
+                    penalty: 5, 
+                    totalPenalty: req.session.timePenalty,
+                    message: "⏱️ Time Thief stole 5 seconds!" 
+                };
+            }
         }
 
-        // Double or Nothing: after level 5, a wrong answer loses all progress for this level
+        // Double or Nothing: after level 5, wrong answer loses all progress
         if (req.session.activeTwist === 'double' && !isCorrect && req.user.current_level >= 5) {
             req.session.correct_count = 0;
-            twistEffect = { 
-                type: 'double', 
-                message: "💀 Double or Nothing — You lost all progress for this level!" 
-            };
+            if (!twistEffect) {
+                twistEffect = { 
+                    type: 'double', 
+                    message: "💀 Double or Nothing — You lost all progress for this level!" 
+                };
+            }
         }
 
         // Boss Battle: track strikes; 3 strikes = drop a level
@@ -536,6 +619,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                     req.session.correct_count = 0;
                     req.session.activeTwist = null;
                     req.session.twistStrikes = 0;
+                    req.session.timePenalty = 0;
                     return res.json({ 
                         success: isCorrect, 
                         correctLetter: dbAns, 
@@ -543,12 +627,26 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                         levelFinished: true,
                         message,
                         twistEffect,
+                        pointsAwarded: totalPoints,
+                        xpAwarded: totalXP,
                         bossDefeat: true 
                     });
                 }
             } else {
                 twistEffect = { type: 'boss', strikes: req.session.twistStrikes, message: "✅ Boss hit!" };
             }
+        }
+
+        // Amnesia: frontend fades out the question after answering
+        if (req.session.activeTwist === 'amnesia') {
+            if (!twistEffect) {
+                twistEffect = { type: 'amnesia', message: "🧠 Amnesia — Previous answer fades!" };
+            }
+        }
+
+        // Save points to database
+        if (totalPoints !== 0) {
+            await pool.query('UPDATE users SET points = GREATEST(points + $1, 0), exp = exp + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
         }
 
         // Check if level finished (10 questions completed)
@@ -569,6 +667,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             req.session.activeTwist = null;
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
+            req.session.streak = 0;
         }
         res.json({ 
             success: isCorrect, 
@@ -576,7 +675,10 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             levelUp: levelUp,
             levelFinished,
             message: message, 
-            twistEffect 
+            twistEffect,
+            pointsAwarded: totalPoints,
+            xpAwarded: totalXP,
+            streak: req.session.streak
         });
 
     } catch (err) {
@@ -730,6 +832,46 @@ Example format: [{"question": "...", "option_a": "...", "option_b": "...", "opti
         });
     } catch (err) {
         console.error("AI Generation Error:", err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// --- GOOGLE ANALYTICS ---
+
+// Admin sets Google Analytics tracking ID
+app.post('/admin/set-analytics', isAdmin, (req, res) => {
+    const { trackingId } = req.body;
+    if (!trackingId || !/^G-[A-Z0-9]+$/i.test(trackingId.trim())) {
+        return res.status(400).json({ success: false, error: "Invalid Google Analytics ID (should look like G-XXXXXXXXXX)" });
+    }
+    req.session.gaTrackingId = trackingId.trim();
+    res.json({ success: true, message: "Google Analytics tracking ID saved for this session" });
+});
+
+// Admin analytics stats endpoint (server-side metrics)
+app.get('/admin/analytics-data', isAdmin, async (req, res) => {
+    try {
+        const totalUsers = await pool.query('SELECT COUNT(*) FROM users');
+        const totalRiddles = await pool.query('SELECT COUNT(*) FROM riddles');
+        const avgLevel = await pool.query('SELECT COALESCE(AVG(current_level), 0) AS avg FROM users');
+        const topRiddles = await pool.query('SELECT username, current_level, points, exp FROM users ORDER BY points DESC LIMIT 5');
+        const recentUsers = await pool.query('SELECT username, created_at FROM users ORDER BY created_at DESC LIMIT 5');
+        const activePlayers = await pool.query('SELECT COUNT(*) FROM users WHERE points > 0');
+        const gaTrackingId = req.session.gaTrackingId || process.env.GA_TRACKING_ID || null;
+
+        res.json({
+            success: true,
+            stats: {
+                totalUsers: parseInt(totalUsers.rows[0].count),
+                totalRiddles: parseInt(totalRiddles.rows[0].count),
+                avgLevel: parseFloat(avgLevel.rows[0].avg).toFixed(1),
+                activePlayers: parseInt(activePlayers.rows[0].count),
+                topPlayers: topRiddles.rows,
+                recentUsers: recentUsers.rows,
+                gaTrackingId
+            }
+        });
+    } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });

@@ -4,68 +4,144 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>How to Play | Alite Riddles</title>
+    <% if (locals.gaTrackingId) { %>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=<%= gaTrackingId %>"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<%= gaTrackingId %>');</script>
+    <% } %>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; color: #1e293b; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%); color: #1e293b; }
+        .card { background: white; border: 1px solid #e2e8f0; border-radius: 2rem; padding: 1.75rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); transition: all 0.3s ease; }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .twist-card { border-left: 4px solid; }
+        .glass-nav { background: rgba(255,255,255,0.7); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,0.5); }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-up { animation: fadeUp 0.6s ease-out forwards; }
     </style>
 </head>
-<body class="min-h-screen pb-12">
+<body class="min-h-screen pb-16">
 
-    <nav class="max-w-6xl mx-auto p-8 flex justify-between items-center">
-        <div class="text-2xl font-extrabold tracking-tight text-slate-900">
-            ALITE<span class="text-teal-600">.</span>
+    <nav class="glass-nav sticky top-0 z-40 p-6 mb-10">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <div class="text-2xl font-extrabold tracking-tight text-slate-900">ALITE<span class="text-teal-600">.</span></div>
+            <a href="/" class="bg-slate-900 text-white text-sm font-bold px-6 py-2.5 rounded-full hover:bg-slate-800 transition shadow-lg shadow-slate-200">← Back to Home</a>
         </div>
-        <a href="/" class="bg-slate-900 text-white text-sm font-bold px-6 py-2.5 rounded-full hover:bg-slate-800 transition">
-            ← Back to Home
-        </a>
     </nav>
 
-    <main class="max-w-3xl mx-auto px-6">
-        <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 mb-8">How to Play</h1>
+    <main class="max-w-5xl mx-auto px-4 md:px-6">
+        <div class="text-center mb-12 fade-up">
+            <span class="text-teal-600 font-bold text-sm tracking-widest uppercase">The Ultimate Guide</span>
+            <h1 class="text-4xl md:text-6xl font-extrabold text-slate-900 mt-3 mb-4">How to Play</h1>
+            <p class="text-slate-500 text-lg max-w-2xl mx-auto">Master the riddles, survive the twists, and climb the global ranks.</p>
+        </div>
 
-        <div class="space-y-8">
-            <div class="bento-card p-8 rounded-[2rem] bg-white border border-slate-200 shadow-sm">
-                <h2 class="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <span class="text-teal-600">🎯</span> Solo Campaign
-                </h2>
-                <p class="text-slate-600 mb-4">Answer 10 riddles per level. Get <b>8 out of 10 correct</b> to level up and advance on the map.</p>
-                <ul class="list-disc list-inside text-slate-600 space-y-2">
-                    <li>Each level has 10 questions.</li>
-                    <li>You have 15 seconds per question.</li>
-                    <li>Reach 8 correct answers to unlock the next level.</li>
+        <!-- Core Modes -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
+            <div class="card fade-up">
+                <div class="h-14 w-14 bg-teal-50 text-teal-600 rounded-2xl flex items-center justify-center text-2xl mb-4">🎯</div>
+                <h2 class="text-2xl font-bold text-slate-900 mb-2">Solo Campaign</h2>
+                <p class="text-slate-600 text-sm mb-4">10 riddles per level. 15 seconds each. Get <b>8/10 correct</b> to level up.</p>
+                <ul class="text-slate-600 text-sm space-y-2">
+                    <li class="flex items-start gap-2"><span class="text-teal-500">✓</span> Each correct answer = +10 points & +5 XP</li>
+                    <li class="flex items-start gap-2"><span class="text-teal-500">✓</span> Streak of 3+ gives bonus points</li>
+                    <li class="flex items-start gap-2"><span class="text-teal-500">✓</span> 100 levels to conquer</li>
                 </ul>
             </div>
 
-            <div class="bento-card p-8 rounded-[2rem] bg-white border border-slate-200 shadow-sm">
-                <h2 class="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <span class="text-cyan-500">⚔️</span> 1v1 Battle Arena
-                </h2>
-                <p class="text-slate-600 mb-4">Match with another player in real time and race through 5 riddles. The highest score wins XP and points.</p>
-                <ul class="list-disc list-inside text-slate-600 space-y-2">
-                    <li>Join the queue and wait for an opponent.</li>
-                    <li>Answer quickly — speed matters.</li>
-                    <li>Winner gets bonus XP; both players earn points.</li>
-                </ul>
-            </div>
-
-            <div class="bento-card p-8 rounded-[2rem] bg-white border border-slate-200 shadow-sm">
-                <h2 class="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <span class="text-orange-500">⏱️</span> Gauntlet Drill
-                </h2>
-                <p class="text-slate-600 mb-4">Speed-run as many riddles as you can before the timer runs out. Build combos for extra XP.</p>
-                <ul class="list-disc list-inside text-slate-600 space-y-2">
-                    <li>45 seconds on the clock.</li>
-                    <li>Each correct answer gives +1 score.</li>
-                    <li>XP gained = score × 5.</li>
+            <div class="card fade-up" style="animation-delay: 0.1s">
+                <div class="h-14 w-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center text-2xl mb-4">⏱️</div>
+                <h2 class="text-2xl font-bold text-slate-900 mb-2">Gauntlet Drill</h2>
+                <p class="text-slate-600 text-sm mb-4">Speed-run through riddles before the timer hits zero.</p>
+                <ul class="text-slate-600 text-sm space-y-2">
+                    <li class="flex items-start gap-2"><span class="text-orange-500">✓</span> 30 seconds on the clock</li>
+                    <li class="flex items-start gap-2"><span class="text-orange-500">✓</span> Score × 5 XP per correct answer</li>
+                    <li class="flex items-start gap-2"><span class="text-orange-500">✓</span> Build combos for momentum</li>
                 </ul>
             </div>
         </div>
 
-        <div class="mt-12 text-center">
-            <a href="/" class="bg-slate-900 text-white px-8 py-3 rounded-2xl font-bold hover:bg-slate-800 transition">
-                Start Playing
-            </a>
+        <!-- Plot Twists -->
+        <div class="mb-12">
+            <div class="text-center mb-8">
+                <span class="text-rose-500 font-bold text-sm tracking-widest uppercase">Survival Mode</span>
+                <h2 class="text-3xl md:text-4xl font-extrabold text-slate-900 mt-2">Plot Twists 🎭</h2>
+                <p class="text-slate-500 text-sm mt-2">Certain levels randomly trigger a twist. Stay sharp!</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="card twist-card border-red-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">👹 Boss Battle <span class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full">Every 10 levels</span></h3>
+                    <p class="text-slate-600 text-sm">3 wrong answers and you drop a level. No mercy.</p>
+                </div>
+                <div class="card twist-card border-amber-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🤥 Liar Level <span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Every 7 levels</span></h3>
+                    <p class="text-slate-600 text-sm">One option has a "TRUST ME" badge — it's lying. Think twice!</p>
+                </div>
+                <div class="card twist-card border-indigo-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">💀 Double or Nothing <span class="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">Every 5 levels</span></h3>
+                    <p class="text-slate-600 text-sm">Wrong answer wipes all your progress for the level.</p>
+                </div>
+                <div class="card twist-card border-yellow-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">⏱️ Time Thief</h3>
+                    <p class="text-slate-600 text-sm">Every wrong answer steals 5 seconds from your next question.</p>
+                </div>
+                <div class="card twist-card border-purple-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🪞 Mirror Mode</h3>
+                    <p class="text-slate-600 text-sm">The question is reversed. Read it in a mirror (mentally).</p>
+                </div>
+                <div class="card twist-card border-teal-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🌀 Glitch</h3>
+                    <p class="text-slate-600 text-sm">Options keep shuffling every 2 seconds. Click fast!</p>
+                </div>
+                <div class="card twist-card border-lime-600 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🧠 Amnesia</h3>
+                    <p class="text-slate-600 text-sm">After you answer, the question fades away. No re-checking!</p>
+                </div>
+                <div class="card twist-card border-pink-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🔀 Reshuffle</h3>
+                    <p class="text-slate-600 text-sm">Options are shuffled every question. Stay on your toes.</p>
+                </div>
+                <div class="card twist-card border-red-700 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">💸 Remove Points</h3>
+                    <p class="text-slate-600 text-sm">Wrong answers cost you 10 points instead of just 0.</p>
+                </div>
+                <div class="card twist-card border-amber-600 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🎰 Bonus Round</h3>
+                    <p class="text-slate-600 text-sm">Correct answers earn DOUBLE points! High risk, high reward.</p>
+                </div>
+                <div class="card twist-card border-sky-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">❄️ Freeze</h3>
+                    <p class="text-slate-600 text-sm">Your timer is frozen for the first 5 seconds. Free thinking time!</p>
+                </div>
+                <div class="card twist-card border-green-500 fade-up">
+                    <h3 class="font-black text-slate-900 mb-1">🔍 Reveal</h3>
+                    <p class="text-slate-600 text-sm">One wrong option is automatically crossed out for you.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Points & Ranking -->
+        <div class="card fade-up bg-slate-900 text-white border-none mb-12">
+            <h2 class="text-2xl font-bold mb-4">🏆 Points & Ranking System</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="bg-white/10 rounded-2xl p-4">
+                    <p class="text-cyan-400 font-black text-lg">+10 PTS</p>
+                    <p class="text-slate-300">Per correct answer</p>
+                </div>
+                <div class="bg-white/10 rounded-2xl p-4">
+                    <p class="text-orange-400 font-black text-lg">🔥 Streak Bonus</p>
+                    <p class="text-slate-300">Every 3 in a row = +5 bonus</p>
+                </div>
+                <div class="bg-white/10 rounded-2xl p-4">
+                    <p class="text-emerald-400 font-black text-lg">📊 Global Rank</p>
+                    <p class="text-slate-300">Ranked by level, then XP</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center mb-12">
+            <a href="/solo" class="inline-block bg-slate-900 text-white px-10 py-4 rounded-2xl font-black hover:bg-slate-800 transition shadow-xl shadow-slate-200">🎮 Start Playing</a>
         </div>
     </main>
 
