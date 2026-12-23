@@ -300,7 +300,7 @@ function isAdmin(req, res, next) {
     });
 }
 
-// Plot Twist Assignment
+// Plot Twist Assignment — every round ALWAYS has a twist
 function assignTwist(levelNum) {
     const level = parseInt(levelNum) || 1;
     // Boss Battle every 10 levels
@@ -309,15 +309,12 @@ function assignTwist(levelNum) {
     if (level % 7 === 0) return 'liar';
     // Double or Nothing every 5 levels
     if (level % 5 === 0) return 'double';
-    // Random twists with 40% chance
+    // Every other level gets a random twist (never "none")
     const randomTwists = [
         'timeThief', 'mirror', 'glitch', 'amnesia', 'switch',
         'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal'
     ];
-    if (Math.random() < 0.4) {
-        return randomTwists[Math.floor(Math.random() * randomTwists.length)];
-    }
-    return null;
+    return randomTwists[Math.floor(Math.random() * randomTwists.length)];
 }
 
 // Admin login

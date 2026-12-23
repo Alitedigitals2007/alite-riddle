@@ -112,7 +112,10 @@
 <body class="min-h-screen flex flex-col bg-slate-50">
 
     <nav class="p-3 md:p-6 flex justify-between items-center max-w-5xl mx-auto w-full nav-pill mx-3 md:mx-auto mt-3">
-        <a href="/level-map" class="bg-white px-3 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-xs md:text-sm hover:text-cyan-600 transition flex items-center gap-1">← Map</a>
+        <div class="flex items-center gap-2">
+            <a href="/level-map" class="bg-white px-3 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-xs md:text-sm hover:text-cyan-600 transition flex items-center gap-1">← Map</a>
+            <a href="/how" title="How to Play" class="bg-white px-3 py-2 rounded-xl text-slate-500 font-bold border border-slate-200 shadow-sm text-xs md:text-sm hover:text-cyan-600 transition">📖</a>
+        </div>
         
         <div class="flex flex-col items-center">
             <span class="text-[9px] md:text-[10px] font-black uppercase text-cyan-600 tracking-widest">Question <%= qNumber %> / 10</span>
