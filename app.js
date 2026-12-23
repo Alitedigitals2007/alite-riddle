@@ -26,6 +26,8 @@ async function initializeDB() {
                 created_at TIMESTAMP DEFAULT NOW()
             )
         `);
+        // Wallet column for XP -> money conversion
+        await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS coins INTEGER DEFAULT 0');
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS riddles (
@@ -311,8 +313,14 @@ function assignTwist(levelNum) {
     if (level % 5 === 0) return 'double';
     // Every other level gets a random twist (never "none")
     const randomTwists = [
+        // original twists
         'timeThief', 'mirror', 'glitch', 'amnesia', 'switch',
-        'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal'
+        'reshuffle', 'removePoints', 'bonusRound', 'freeze', 'reveal',
+        // new twists
+        'fakeTimer', 'doubleAgent', 'shapeshifter', 'lastChance', 'blackout',
+        'blur', 'heartbeat', 'possessed', 'darkness', 'goldenQuestion',
+        'lightningRound', 'mysteryBox', 'suddenDeath', 'timeBank',
+        'twoHeaded', 'jackpot'
     ];
     return randomTwists[Math.floor(Math.random() * randomTwists.length)];
 }
@@ -435,14 +443,39 @@ app.get('/solo', isLoggedIn, async (req, res) => {
                 );
             }
             req.session.levelRiddleIds = idsRes.rows.map(r => r.id);
+            // Golden Question: pick one random golden question for this level
+            if (req.session.activeTwist === 'goldenQuestion' && req.session.levelRiddleIds.length > 0) {
+                req.session.goldenIndex = Math.floor(Math.random() * req.session.levelRiddleIds.length);
+            } else {
+                req.session.goldenIndex = null;
+            }
         }
 
-        // 5. Pick the riddle for the current question index
-        const riddleId = req.session.levelRiddleIds[req.session.current_q_index];
+        const qIdx = req.session.current_q_index;
+        const riddleIds = req.session.levelRiddleIds;
+        const isTwoHeaded = req.session.activeTwist === 'twoHeaded';
+
+        // 5. Pick the riddle(s) for the current question index
         let riddle = null;
-        if (riddleId) {
-            const riddleRes = await pool.query('SELECT * FROM riddles WHERE id = $1', [riddleId]);
-            riddle = riddleRes.rows[0] || null;
+        let twoHeadedRiddles = null;
+
+        if (isTwoHeaded) {
+            const idA = riddleIds[qIdx];
+            const idB = riddleIds[qIdx + 1];
+            const idsToFetch = [idA, idB].filter(Boolean);
+            if (idsToFetch.length) {
+                const rowsRes = await pool.query('SELECT * FROM riddles WHERE id = ANY($1::int[])', [idsToFetch]);
+                twoHeadedRiddles = idsToFetch.map(id => rowsRes.rows.find(r => r.id === id)).filter(Boolean);
+            } else {
+                twoHeadedRiddles = [];
+            }
+            riddle = twoHeadedRiddles[0] || null;
+        } else {
+            const riddleId = riddleIds[qIdx];
+            if (riddleId) {
+                const riddleRes = await pool.query('SELECT * FROM riddles WHERE id = $1', [riddleId]);
+                riddle = riddleRes.rows[0] || null;
+            }
         }
 
         if (!riddle) {
@@ -477,18 +510,46 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             }
         }
 
-        // 5. Render with twist data
+        // Time limit: lightning round = 5s, otherwise 15s adjusted by penalties/bonuses
+        let timeLimit = req.session.activeTwist === 'lightningRound' ? 5 : 15;
+        timeLimit -= (req.session.timePenalty || 0);
+        timeLimit += (req.session.timeBonus || 0);
+        req.session.timeBonus = 0; // Time Bank bonus is for this question only
+        timeLimit = Math.max(timeLimit, 3);
+
+        // Golden question check
+        const isGolden = req.session.activeTwist === 'goldenQuestion' && req.session.goldenIndex === qIdx;
+
+        // Progress numbers
+        let qNumber, totalQuestions;
+        if (isTwoHeaded) {
+            qNumber = Math.floor(qIdx / 2) + 1;
+            totalQuestions = Math.ceil(riddleIds.length / 2);
+        } else {
+            qNumber = qIdx + 1;
+            totalQuestions = riddleIds.length;
+        }
+
+        // Hint state
+        const hintUsed = req.session.hintUsedIdx === qIdx;
+
+        // 6. Render with twist data
         res.render('solo', { 
             riddle, 
+            twoHeadedRiddles,
             user: req.user,
-            qNumber: req.session.current_q_index + 1,
+            qNumber,
+            totalQuestions,
             activeTwist: req.session.activeTwist,
             liarOption,
             revealOption,
             optionOrder,
             timePenalty: req.session.timePenalty || 0,
             twistStrikes: req.session.twistStrikes || 0,
-            streak: req.session.streak || 0
+            streak: req.session.streak || 0,
+            timeLimit,
+            isGolden,
+            hintUsed
         });
 
     } catch (err) {
@@ -523,6 +584,9 @@ app.get('/start-level/:id', isLoggedIn, (req, res) => {
     req.session.activeTwist = assignTwist(levelId) || 'none';
     req.session.twistStrikes = 0;
     req.session.timePenalty = 0;
+    req.session.timeBonus = 0;
+    req.session.goldenIndex = null;
+    req.session.hintUsedIdx = null;
     // 3. Clear prepared riddle list so the level starts fresh (no repeats)
     req.session.levelRiddleIds = null;
     
@@ -548,19 +612,23 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         } else {
             req.session.streak = 0;
         }
-        
-        // Move to next question index
-        req.session.current_q_index++;
+
+        const activeTwist = req.session.activeTwist || 'none';
+        const qIdx = req.session.current_q_index || 0;
+        const riddleIds = req.session.levelRiddleIds || [];
+        const isTwoHeaded = activeTwist === 'twoHeaded';
+
+        // Move to next question index (twoHeaded consumes both riddles of the pair)
+        req.session.current_q_index += isTwoHeaded ? 2 : 1;
 
         let levelUp = false;
         let levelFinished = false;
+        let levelFailed = false;
         let message = isCorrect ? "Correct!" : "Wrong!";
         let twistEffect = null;
         let pointsAwarded = isCorrect ? 10 : 0;
         let xpAwarded = isCorrect ? 5 : 0;
 
-        // --- POINTS SYSTEM ---
-        // Base points for correct answer
         let totalPoints = pointsAwarded;
         let totalXP = xpAwarded;
 
@@ -572,94 +640,139 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             message = `Correct! 🔥 Streak x${req.session.streak} (+${streakBonus} bonus)`;
         }
 
-        // Bonus Round twist: double points on correct
-        if (req.session.activeTwist === 'bonusRound' && isCorrect) {
+        // Golden Question: ×5 points on correct
+        if (activeTwist === 'goldenQuestion' && req.session.goldenIndex === qIdx && isCorrect) {
+            totalPoints *= 5;
+            totalXP *= 5;
+            twistEffect = { type: 'goldenQuestion', message: "✨ ×5 GOLDEN QUESTION!" };
+        }
+
+        // Lightning Round: double points on correct
+        if (activeTwist === 'lightningRound' && isCorrect) {
             totalPoints *= 2;
             totalXP *= 2;
-            twistEffect = { 
-                type: 'bonusRound', 
-                message: "🎰 BONUS ROUND — Points doubled!" 
+            if (!twistEffect) twistEffect = { type: 'lightningRound', message: "⚡ Double points!" };
+        }
+
+        // Bonus Round twist: double points on correct
+        if (activeTwist === 'bonusRound' && isCorrect) {
+            totalPoints *= 2;
+            totalXP *= 2;
+            twistEffect = { type: 'bonusRound', message: "🎰 BONUS ROUND — Points doubled!" };
+        }
+
+        // Jackpot: every 3 correct in a row pays +50
+        if (activeTwist === 'jackpot' && isCorrect && req.session.streak > 0 && req.session.streak % 3 === 0) {
+            totalPoints += 50;
+            totalXP += 50;
+            twistEffect = { type: 'jackpot', message: "🎉 JACKPOT! +50 bonus points!" };
+        }
+
+        // Mystery Box: correct answer opens a random reward
+        if (activeTwist === 'mysteryBox' && isCorrect) {
+            const roll = Math.random();
+            let reward = 0;
+            if (roll < 0.35) reward = 0;
+            else if (roll < 0.7) reward = 20;
+            else if (roll < 0.92) reward = 40;
+            else reward = 100;
+            totalPoints += reward;
+            totalXP += reward;
+            twistEffect = {
+                type: 'mysteryBox',
+                reward,
+                message: reward > 0 ? `🎁 Mystery Box: +${reward} points!` : "🎁 Mystery Box: ...nothing! 😅"
             };
+        }
+
+        // Time Bank: correct answer adds +3 seconds to next question
+        if (activeTwist === 'timeBank' && isCorrect) {
+            req.session.timeBonus = (req.session.timeBonus || 0) + 3;
+            if (!twistEffect) twistEffect = { type: 'timeBank', message: "⏳ +3 seconds banked for next question!" };
         }
 
         // Remove Points twist: wrong answer removes points
-        if (req.session.activeTwist === 'removePoints' && !isCorrect) {
-            const pointsLost = 10;
-            totalPoints = -pointsLost;
+        if (activeTwist === 'removePoints' && !isCorrect) {
+            totalPoints = -10;
             totalXP = 0;
-            twistEffect = { 
-                type: 'removePoints', 
-                message: `💸 Remove Points — Lost ${pointsLost} points!` 
-            };
+            twistEffect = { type: 'removePoints', message: "💸 Lost 10 points!" };
         }
 
         // Time Thief: wrong answer steals 5 seconds from next question
-        if (req.session.activeTwist === 'timeThief' && !isCorrect) {
+        if (activeTwist === 'timeThief' && !isCorrect) {
             req.session.timePenalty = (req.session.timePenalty || 0) + 5;
-            if (!twistEffect) {
-                twistEffect = { 
-                    type: 'timeThief', 
-                    penalty: 5, 
-                    totalPenalty: req.session.timePenalty,
-                    message: "⏱️ Time Thief stole 5 seconds!" 
-                };
-            }
+            if (!twistEffect) twistEffect = { 
+                type: 'timeThief', penalty: 5, totalPenalty: req.session.timePenalty,
+                message: "⏱️ Time stolen: -5s on next question!" 
+            };
         }
 
         // Double or Nothing: after level 5, wrong answer loses all progress
         const currentPlayingLevel = req.session.playing_level || req.user.current_level || 1;
-        if (req.session.activeTwist === 'double' && !isCorrect && currentPlayingLevel >= 5) {
+        if (activeTwist === 'double' && !isCorrect && currentPlayingLevel >= 5) {
             req.session.correct_count = 0;
-            if (!twistEffect) {
-                twistEffect = { 
-                    type: 'double', 
-                    message: "💀 Double or Nothing — You lost all progress for this level!" 
-                };
-            }
+            if (!twistEffect) twistEffect = { type: 'double', message: "💀 You lost all progress for this level!" };
         }
 
         // Boss Battle: track strikes; 3 strikes = drop a level
-        if (req.session.activeTwist === 'boss') {
+        if (activeTwist === 'boss') {
             if (!isCorrect) {
                 req.session.twistStrikes = (req.session.twistStrikes || 0) + 1;
                 twistEffect = { 
-                    type: 'boss', 
-                    strikes: req.session.twistStrikes,
+                    type: 'boss', strikes: req.session.twistStrikes,
                     message: `👹 Boss Strike ${req.session.twistStrikes}/3!` 
                 };
                 if (req.session.twistStrikes >= 3) {
                     await pool.query('UPDATE users SET current_level = GREATEST(current_level - 1, 1) WHERE id = $1', [req.user.id]);
-                    message = "💀 BOSS DEFEATED YOU! You dropped a level.";
+                    // save points first (0 for wrong)
                     req.session.current_q_index = 0;
                     req.session.correct_count = 0;
                     req.session.activeTwist = null;
                     req.session.twistStrikes = 0;
                     req.session.timePenalty = 0;
+                    req.session.timeBonus = 0;
+                    req.session.goldenIndex = null;
+                    req.session.hintUsedIdx = null;
                     req.session.streak = 0;
                     req.session.playing_level = null;
                     req.session.levelRiddleIds = null;
                     return res.json({ 
-                        success: isCorrect, 
-                        correctLetter: dbAns, 
-                        levelUp: false,
-                        levelFinished: true,
-                        message,
-                        twistEffect,
-                        pointsAwarded: totalPoints,
-                        xpAwarded: totalXP,
-                        bossDefeat: true 
+                        success: isCorrect, correctLetter: dbAns, levelUp: false, levelFinished: true,
+                        message: "💀 BOSS DEFEATED YOU! You dropped a level.", twistEffect,
+                        pointsAwarded: totalPoints, xpAwarded: totalXP, bossDefeat: true 
                     });
                 }
             } else {
-                twistEffect = { type: 'boss', strikes: req.session.twistStrikes, message: "✅ Boss hit!" };
+                twistEffect = { type: 'boss', strikes: req.session.twistStrikes || 0, message: "✅ Boss hit!" };
             }
         }
 
-        // Amnesia: frontend fades out the question after answering
-        if (req.session.activeTwist === 'amnesia') {
-            if (!twistEffect) {
-                twistEffect = { type: 'amnesia', message: "🧠 Amnesia — Previous answer fades!" };
+        // Last Chance / Sudden Death: wrong answer ends the level immediately
+        if ((activeTwist === 'lastChance' || activeTwist === 'suddenDeath') && !isCorrect) {
+            if (totalPoints !== 0) {
+                await pool.query('UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
             }
+            req.session.current_q_index = 0;
+            req.session.correct_count = 0;
+            req.session.activeTwist = null;
+            req.session.twistStrikes = 0;
+            req.session.timePenalty = 0;
+            req.session.timeBonus = 0;
+            req.session.goldenIndex = null;
+            req.session.hintUsedIdx = null;
+            req.session.streak = 0;
+            req.session.playing_level = null;
+            req.session.levelRiddleIds = null;
+            return res.json({ 
+                success: false, correctLetter: dbAns, levelUp: false, levelFinished: true, levelFailed: true,
+                message: "💀 Wrong answer — the level is over!", twistEffect,
+                pointsAwarded: totalPoints, xpAwarded: totalXP, streak: 0 
+            });
+        }
+
+        // Amnesia: frontend fades out the question after answering
+        if (activeTwist === 'amnesia' && !twistEffect) {
+            twistEffect = { type: 'amnesia', message: "🧠 Amnesia — Previous answer fades!" };
         }
 
         // Save points to database
@@ -667,10 +780,13 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             await pool.query('UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
         }
 
-        // Check if level finished (10 questions completed)
-        if (req.session.current_q_index >= 10) {
+        // Check if level finished
+        const totalNeeded = riddleIds.length || 10;
+        if (req.session.current_q_index >= totalNeeded) {
             levelFinished = true;
-            if (req.session.correct_count >= 8) {
+            const questionsInLevel = isTwoHeaded ? Math.ceil(totalNeeded / 2) : totalNeeded;
+            const required = Math.ceil(questionsInLevel * 0.8);
+            if (req.session.correct_count >= required) {
                 const playingLevel = req.session.playing_level || req.user.current_level;
                 // Only level up if completing the highest unlocked level
                 if (playingLevel === req.user.current_level) {
@@ -680,8 +796,13 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                 } else {
                     message = "Level Passed! (Replay — no level up)";
                 }
+                // Sudden Death perfect run bonus
+                if (activeTwist === 'suddenDeath' && req.session.correct_count === questionsInLevel) {
+                    await pool.query('UPDATE users SET points = COALESCE(points,0) + 100, exp = COALESCE(exp,0) + 100 WHERE id = $1', [req.user.id]);
+                    message = "🏆 PERFECT RUN! +100 bonus!";
+                }
             } else {
-                message = "Level Failed. You need 8/10 to advance.";
+                message = `Level Failed. You need ${required}/${questionsInLevel} to advance.`;
             }
             // Clear for next attempt
             req.session.current_q_index = 0;
@@ -689,24 +810,84 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             req.session.activeTwist = null;
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
+            req.session.timeBonus = 0;
+            req.session.goldenIndex = null;
+            req.session.hintUsedIdx = null;
             req.session.streak = 0;
             req.session.playing_level = null;
             req.session.levelRiddleIds = null;
         }
         res.json({ 
-            success: isCorrect, 
-            correctLetter: dbAns, 
-            levelUp: levelUp,
-            levelFinished,
-            message: message, 
-            twistEffect,
-            pointsAwarded: totalPoints,
-            xpAwarded: totalXP,
+            success: isCorrect, correctLetter: dbAns, levelUp: levelUp, levelFinished,
+            message: message, twistEffect, pointsAwarded: totalPoints, xpAwarded: totalXP,
             streak: req.session.streak
         });
 
     } catch (err) {
         res.status(500).json({ success: false });
+    }
+});
+
+// --- HINT SYSTEM ---
+app.post('/hint', isLoggedIn, async (req, res) => {
+    const { riddleId } = req.body;
+    const qIdx = req.session.current_q_index || 0;
+
+    if (req.session.hintUsedIdx === qIdx) {
+        return res.json({ success: false, error: "Hint already used for this question" });
+    }
+
+    try {
+        const result = await pool.query('SELECT answer, option_a, option_b, option_c, option_d FROM riddles WHERE id = $1', [riddleId]);
+        if (!result.rows[0]) return res.json({ success: false, error: "Riddle not found" });
+
+        const r = result.rows[0];
+        const correct = String(r.answer).trim().toUpperCase().charAt(0);
+        const wrongOptions = ['A', 'B', 'C', 'D'].filter(o => o !== correct);
+        const eliminate = wrongOptions[Math.floor(Math.random() * wrongOptions.length)];
+
+        // Cost: 5 points
+        await pool.query('UPDATE users SET points = GREATEST(COALESCE(points, 0) - 5, 0) WHERE id = $1', [req.user.id]);
+        req.session.hintUsedIdx = qIdx;
+
+        res.json({ 
+            success: true, 
+            eliminated: eliminate, 
+            eliminatedText: r['option_' + eliminate.toLowerCase()],
+            cost: 5 
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// --- XP -> COINS CONVERSION (10 XP = 1 coin) ---
+app.post('/convert-xp', isLoggedIn, async (req, res) => {
+    const amt = parseInt(req.body.amount);
+
+    if (!amt || amt < 10 || amt % 10 !== 0) {
+        return res.json({ success: false, error: "Amount must be a multiple of 10 XP" });
+    }
+
+    try {
+        const r = await pool.query('SELECT exp, coins FROM users WHERE id = $1', [req.user.id]);
+        const exp = r.rows[0].exp || 0;
+        if (exp < amt) {
+            return res.json({ success: false, error: "Not enough XP" });
+        }
+        const coins = Math.floor(amt / 10);
+        const updated = await pool.query(
+            'UPDATE users SET exp = exp - $1, coins = COALESCE(coins, 0) + $2 WHERE id = $3 RETURNING exp, coins',
+            [amt, coins, req.user.id]
+        );
+        res.json({ 
+            success: true, 
+            coinsGained: coins, 
+            expLeft: updated.rows[0].exp, 
+            coins: updated.rows[0].coins 
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 

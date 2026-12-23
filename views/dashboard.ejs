@@ -80,6 +80,65 @@
             </div>
         </div>
 
+        <!-- Wallet: XP to Coins + Payments Coming Soon -->
+        <div class="md:col-span-12 bento">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-5">
+                    <div class="h-14 w-14 bg-amber-50 rounded-2xl flex items-center justify-center text-3xl">💰</div>
+                    <div>
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Wallet</p>
+                        <div class="flex items-center gap-4 mt-1">
+                            <p class="text-2xl font-black text-amber-500"><span id="coinBalance"><%= user.coins || 0 %></span> <span class="text-xs text-slate-400">COINS</span></p>
+                            <p class="text-2xl font-black text-violet-600"><span id="xpBalance"><%= user.exp || 0 %></span> <span class="text-xs text-slate-400">XP</span></p>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">Convert XP → Coins (10 XP = 1 coin)</p>
+                    </div>
+                </div>
+                <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+                    <input id="xpAmount" type="number" min="10" step="10" placeholder="XP e.g. 50" class="w-full sm:w-36 p-3 rounded-xl bg-slate-50 border border-slate-200 text-center font-bold text-slate-700 outline-none focus:ring-2 focus:ring-amber-300">
+                    <button onclick="convertXp()" class="w-full sm:w-auto bg-amber-500 text-white font-black px-6 py-3 rounded-xl hover:bg-amber-600 transition active:scale-95">Convert</button>
+                    <div class="flex flex-col items-center gap-1">
+                        <button disabled class="bg-slate-200 text-slate-400 font-black px-6 py-3 rounded-xl cursor-not-allowed">💳 Payments — Coming Soon</button>
+                        <span class="text-[10px] text-slate-400">Withdrawals & shop coming soon</span>
+                    </div>
+                </div>
+            </div>
+            <div id="convertStatus" class="hidden mt-3 text-sm font-bold text-center"></div>
+        </div>
+
+        <script>
+            async function convertXp() {
+                const amt = parseInt(document.getElementById('xpAmount').value);
+                const status = document.getElementById('convertStatus');
+                if (!amt || amt < 10 || amt % 10 !== 0) {
+                    status.className = 'mt-3 text-sm font-bold text-center text-red-500';
+                    status.innerText = 'Enter a multiple of 10 XP (e.g. 10, 20, 50)';
+                    return;
+                }
+                try {
+                    const res = await fetch('/convert-xp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ amount: amt })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        document.getElementById('coinBalance').innerText = data.coins;
+                        document.getElementById('xpBalance').innerText = data.expLeft;
+                        document.getElementById('xpAmount').value = '';
+                        status.className = 'mt-3 text-sm font-bold text-center text-emerald-600';
+                        status.innerText = `Converted! +${data.coinsGained} coins`;
+                    } else {
+                        status.className = 'mt-3 text-sm font-bold text-center text-red-500';
+                        status.innerText = data.error || 'Conversion failed';
+                    }
+                } catch (e) {
+                    status.className = 'mt-3 text-sm font-bold text-center text-red-500';
+                    status.innerText = 'Network error';
+                }
+            }
+        </script>
+
         <div onclick="window.location.href='/leaderboard'" class="md:col-span-12 bento flex flex-col md:flex-row items-center justify-between group cursor-pointer border-2 border-transparent hover:border-cyan-200 relative overflow-hidden">
             
             <% if (typeof rankAlert !== 'undefined' && rankAlert) { %>
