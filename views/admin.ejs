@@ -108,24 +108,10 @@
                 <div class="flex justify-between items-start mb-6">
                     <div>
                         <h3 class="text-2xl font-black text-slate-900 flex items-center gap-2">🤖 AI Riddle Generator</h3>
-                        <p class="text-slate-500 text-sm mt-1">Generate riddles with Gemini AI, preview them, then import.</p>
+                        <p class="text-slate-500 text-sm mt-1">Just click Generate — AI picks a topic and creates riddles for you.</p>
                     </div>
                 </div>
-                <div class="input-group mb-6">
-                    <input type="text" id="aiTopic" placeholder="Topic (e.g. space, animals, love)" class="flex-1 p-4 rounded-2xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition text-slate-900">
-                    <select id="aiDifficulty" class="p-4 rounded-2xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition text-slate-900">
-                        <option value="easy">Easy</option>
-                        <option value="medium" selected>Medium</option>
-                        <option value="hard">Hard</option>
-                    </select>
-                    <select id="aiCount" class="p-4 rounded-2xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition text-slate-900">
-                        <option value="5">5 riddles</option>
-                        <option value="10" selected>10 riddles</option>
-                        <option value="15">15 riddles</option>
-                        <option value="20">20 riddles</option>
-                    </select>
-                </div>
-                <button onclick="generateAI()" class="w-full bg-gradient-to-r from-teal-500 to-cyan-600 text-white py-5 rounded-2xl font-black hover:from-teal-600 hover:to-cyan-700 transition-all active:scale-95 shadow-lg shadow-teal-200 flex items-center justify-center gap-3">
+                <button id="generateBtn" onclick="generateAI()" class="w-full bg-gradient-to-r from-teal-500 to-cyan-600 text-white py-5 rounded-2xl font-black hover:from-teal-600 hover:to-cyan-700 transition-all active:scale-95 shadow-lg shadow-teal-200 flex items-center justify-center gap-3">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                     Generate with AI
                 </button>
@@ -229,14 +215,19 @@
                     return;
                 }
                 const s = result.stats;
+                const questionsAdded = s.totalQuestions ?? s.totalRiddles;
                 dataDiv.innerHTML = `
+                    <div class="bg-amber-50 rounded-2xl p-4 text-center border border-amber-100">
+                        <p class="text-2xl font-black text-amber-600">${questionsAdded}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Questions Added</p>
+                    </div>
                     <div class="bg-slate-50 rounded-2xl p-4 text-center">
                         <p class="text-2xl font-black text-slate-900">${s.totalUsers}</p>
                         <p class="text-[10px] font-bold text-slate-400 uppercase">Total Users</p>
                     </div>
                     <div class="bg-slate-50 rounded-2xl p-4 text-center">
-                        <p class="text-2xl font-black text-slate-900">${s.totalRiddles}</p>
-                        <p class="text-[10px] font-bold text-slate-400 uppercase">Riddles</p>
+                        <p class="text-2xl font-black text-slate-900">${s.totalLevels ?? '-'}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Levels Available</p>
                     </div>
                     <div class="bg-slate-50 rounded-2xl p-4 text-center">
                         <p class="text-2xl font-black text-slate-900">${s.activePlayers}</p>
@@ -246,6 +237,18 @@
                         <p class="text-2xl font-black text-slate-900">${s.avgLevel}</p>
                         <p class="text-[10px] font-bold text-slate-400 uppercase">Avg Level</p>
                     </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.totalPoints ?? 0}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Total Points</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.totalXP ?? 0}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Total XP</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-4 text-center">
+                        <p class="text-2xl font-black text-slate-900">${s.totalCoins ?? 0}</p>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Total Coins</p>
+                    </div>
                 `;
                 const topRows = s.topPlayers.map((p, i) => `
                     <div class="flex justify-between items-center py-2 border-b border-slate-100">
@@ -253,9 +256,22 @@
                         <span class="text-xs text-slate-500">L${p.current_level} · ${p.points} pts · ${p.exp} XP</span>
                     </div>
                 `).join('');
+                const recentRows = (s.recentUsers || []).map(u => `
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="font-bold text-slate-700 text-sm">${u.username}</span>
+                        <span class="text-xs text-slate-400">${new Date(u.created_at).toLocaleDateString()}</span>
+                    </div>
+                `).join('');
+                const levelRows = (s.levelDistribution || []).map(l => `
+                    <span class="inline-block bg-cyan-50 text-cyan-700 text-xs font-bold px-3 py-1 rounded-full mr-2 mb-2">Lv ${l.current_level}: ${l.players} player(s)</span>
+                `).join('');
                 listsDiv.innerHTML = `
                     <h4 class="font-black text-slate-900 text-sm mb-2 mt-4">🏆 Top Players</h4>
                     ${topRows || '<p class="text-xs text-slate-400">No players yet</p>'}
+                    <h4 class="font-black text-slate-900 text-sm mb-2 mt-4">🆕 Recent Users</h4>
+                    ${recentRows || '<p class="text-xs text-slate-400">No users yet</p>'}
+                    <h4 class="font-black text-slate-900 text-sm mb-2 mt-4">📈 Players by Level</h4>
+                    ${levelRows || '<p class="text-xs text-slate-400">No data yet</p>'}
                     ${s.gaTrackingId ? `<p class="text-xs text-teal-600 font-bold mt-3">GA Tracking ID active: ${s.gaTrackingId}</p>` : ''}
                 `;
                 status.className = "hidden";
@@ -297,26 +313,26 @@
         }
 
         async function generateAI() {
-            const topic = document.getElementById('aiTopic').value || "general knowledge";
-            const difficulty = document.getElementById('aiDifficulty').value;
-            const count = document.getElementById('aiCount').value;
             const status = document.getElementById('aiStatus');
             const preview = document.getElementById('aiPreview');
             const importBtn = document.getElementById('importBtn');
+            const genBtn = document.getElementById('generateBtn');
 
             status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-blue-50 text-blue-700 border border-blue-200";
             status.innerText = "Generating with Gemini...";
             preview.innerHTML = "";
             importBtn.classList.add('hidden');
             generatedRiddles = [];
+            if (genBtn) { genBtn.disabled = true; genBtn.style.opacity = '0.6'; }
 
             try {
                 const response = await fetch('/admin/ai-generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic, difficulty, count })
+                    body: JSON.stringify({})
                 });
                 const result = await response.json();
+                if (genBtn) { genBtn.disabled = false; genBtn.style.opacity = '1'; }
 
                 if (!result.success) {
                     status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";

@@ -1026,9 +1026,8 @@ app.post('/admin/set-api-key', isAdmin, (req, res) => {
     res.json({ success: true, message: "Gemini API key saved for this session" });
 });
 
-// Admin generates riddles using Gemini AI
+// Admin generates riddles using Gemini AI — one click, no options needed
 app.post('/admin/ai-generate', isAdmin, async (req, res) => {
-    const { topic, count, difficulty } = req.body;
     const apiKey = req.session.geminiApiKey || process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
@@ -1038,38 +1037,82 @@ app.post('/admin/ai-generate', isAdmin, async (req, res) => {
         });
     }
 
-    const num = Math.min(Math.max(parseInt(count) || 5, 1), 20);
-    const diff = difficulty || "medium";
-    const topicStr = topic || "general knowledge";
+    // Auto-pick topic, difficulty and count so the admin just clicks Generate
+    const topics = [
+        "general knowledge", "animals", "space", "nature", "food", "music",
+        "sports", "science", "history", "movies", "travel", "technology",
+        "words and language", "logic", "everyday objects", "the human body"
+    ];
+    const difficulties = ["easy", "medium", "hard"];
+    const body = req.body || {};
+    const topicStr = body.topic || topics[Math.floor(Math.random() * topics.length)];
+    const diff = body.difficulty || difficulties[Math.floor(Math.random() * difficulties.length)];
+    const num = Math.min(Math.max(parseInt(body.count) || 10, 1), 20);
 
     const prompt = `Generate exactly ${num} multiple-choice riddles about "${topicStr}" with difficulty "${diff}".
-For each riddle, provide: question, option_a, option_b, option_c, option_d, and answer (just the letter A/B/C/D).
+Make them fun, clear and varied. For each riddle, provide: question, option_a, option_b, option_c, option_d, and answer (just the letter A/B/C/D).
 The answer must be exactly one letter: A, B, C, or D.
 Return ONLY a valid JSON array with no markdown, no explanation, no code blocks.
 Example format: [{"question": "...", "option_a": "...", "option_b": "...", "option_c": "...", "option_d": "...", "answer": "A"}]`;
 
-    try {
-        const geminiRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: {
-                        temperature: 0.7,
-                        maxOutputTokens: 4000,
-                    }
-                })
-            }
-        );
+    // Preferred Gemini models (newest first) — validated against the live model list
+    const preferredModels = [
+        'gemini-2.5-flash',
+        'gemini-2.0-flash',
+        'gemini-flash-latest',
+        'gemini-2.5-pro',
+        'gemini-1.5-flash-latest',
+        'gemini-1.5-pro-latest'
+    ];
+    const requestBody = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 4000,
+        }
+    };
 
-        if (!geminiRes.ok) {
-            const errText = await geminiRes.text();
-            return res.status(500).json({ 
-                success: false, 
-                error: `Gemini API error: ${geminiRes.status} ${errText}` 
-            });
+    try {
+        // 1. Discover which models this API key can use
+        let availableModels = [];
+        try {
+            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+            if (listRes.ok) {
+                const listData = await listRes.json();
+                availableModels = (listData.models || [])
+                    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+                    .map(m => String(m.name || '').replace(/^models\//, ''));
+            }
+        } catch (e) { /* fall back to preferred list */ }
+
+        // Build ordered candidates: preferred models that exist first, then other flash models
+        let candidates = preferredModels.filter(m => availableModels.includes(m));
+        if (availableModels.length > 0) {
+            const others = availableModels.filter(m => !candidates.includes(m) && m.includes('flash'));
+            candidates = candidates.concat(others);
+        }
+        if (candidates.length === 0) candidates = preferredModels;
+
+        // 2. Try each candidate until one works
+        let geminiRes = null;
+        let lastErr = '';
+        for (const model of candidates) {
+            geminiRes = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                }
+            );
+            if (geminiRes.ok) break;
+            lastErr = `Gemini API error (${model}): ${geminiRes.status} ${await geminiRes.text()}`;
+            // Only keep trying when the model itself is unavailable; stop on auth/quota errors
+            if (geminiRes.status !== 404 && geminiRes.status !== 400) break;
+        }
+
+        if (!geminiRes || !geminiRes.ok) {
+            return res.status(500).json({ success: false, error: lastErr || "Gemini API request failed" });
         }
 
         const geminiData = await geminiRes.json();
@@ -1132,20 +1175,30 @@ app.get('/admin/analytics-data', isAdmin, async (req, res) => {
         const totalUsers = await pool.query('SELECT COUNT(*) FROM users');
         const totalRiddles = await pool.query('SELECT COUNT(*) FROM riddles');
         const avgLevel = await pool.query('SELECT COALESCE(AVG(current_level), 0) AS avg FROM users');
-        const topRiddles = await pool.query('SELECT username, current_level, points, exp FROM users ORDER BY points DESC LIMIT 5');
-        const recentUsers = await pool.query('SELECT username, created_at FROM users ORDER BY created_at DESC LIMIT 5');
+        const topRiddles = await pool.query('SELECT username, current_level, points, exp FROM users ORDER BY points DESC LIMIT 10');
+        const recentUsers = await pool.query('SELECT username, created_at FROM users ORDER BY created_at DESC LIMIT 10');
         const activePlayers = await pool.query('SELECT COUNT(*) FROM users WHERE points > 0');
+        const totals = await pool.query('SELECT COALESCE(SUM(points),0) AS points, COALESCE(SUM(exp),0) AS exp, COALESCE(SUM(coins),0) AS coins FROM users');
+        const levels = await pool.query('SELECT current_level, COUNT(*) AS players FROM users GROUP BY current_level ORDER BY current_level ASC');
         const gaTrackingId = req.session.gaTrackingId || process.env.GA_TRACKING_ID || null;
+
+        const questionCount = parseInt(totalRiddles.rows[0].count);
 
         res.json({
             success: true,
             stats: {
                 totalUsers: parseInt(totalUsers.rows[0].count),
-                totalRiddles: parseInt(totalRiddles.rows[0].count),
+                totalRiddles: questionCount,
+                totalQuestions: questionCount,
+                totalLevels: Math.max(1, Math.ceil(questionCount / 10)),
                 avgLevel: parseFloat(avgLevel.rows[0].avg).toFixed(1),
                 activePlayers: parseInt(activePlayers.rows[0].count),
+                totalPoints: parseInt(totals.rows[0].points),
+                totalXP: parseInt(totals.rows[0].exp),
+                totalCoins: parseInt(totals.rows[0].coins),
                 topPlayers: topRiddles.rows,
                 recentUsers: recentUsers.rows,
+                levelDistribution: levels.rows,
                 gaTrackingId
             }
         });
