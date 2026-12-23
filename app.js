@@ -409,17 +409,18 @@ app.get('/leaderboard', async (req, res) => {
 // --- 1. SOLO GAME ROUTE ---
 app.get('/solo', isLoggedIn, async (req, res) => {
     try {
-        // 1. Get user's current level (Campaign Level)
+        // 1. Determine which level is being played (from map click, else current level)
         const userLevel = req.user.current_level || 1;
+        const playingLevel = req.session.playing_level || userLevel;
 
         // 2. Manage the session index (which question out of 10)
         if (req.session.current_q_index === undefined) {
             req.session.current_q_index = 0;
         }
 
-        // 3. Assign twist if not set for this level
-        if (!req.session.activeTwist) {
-            req.session.activeTwist = assignTwist(userLevel);
+        // 3. Assign twist once per level (normalize null -> 'none' so it never re-rolls)
+        if (req.session.activeTwist == null) {
+            req.session.activeTwist = assignTwist(playingLevel) || 'none';
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
         }
@@ -433,7 +434,7 @@ app.get('/solo', isLoggedIn, async (req, res) => {
                 [req.session.current_q_index]
             );
         } else {
-            const offset = (userLevel - 1) * 10;
+            const offset = (playingLevel - 1) * 10;
             riddleRes = await pool.query(
                 'SELECT * FROM riddles ORDER BY id ASC LIMIT 1 OFFSET $1', 
                 [offset + req.session.current_q_index]
@@ -441,7 +442,7 @@ app.get('/solo', isLoggedIn, async (req, res) => {
         }
 
         if (riddleRes.rows.length === 0) {
-            return res.send("Congratulations! You've finished all available levels.");
+            return res.send(`<html><body style="font-family:sans-serif;text-align:center;padding:4rem"><h1>🎉 Congratulations!</h1><p>You've finished all available levels.</p><a href="/level-map">← Back to Map</a></body></html>`);
         }
 
         const riddle = riddleRes.rows[0];
@@ -495,24 +496,33 @@ app.get('/solo', isLoggedIn, async (req, res) => {
 });
 // --- 2. LEVEL MAP ROUTE ---
 app.get('/level-map', isLoggedIn, async (req, res) => {
-    // We assume 100 levels for now
-    const totalLevels = 100; 
-    res.render('level-map', { 
-        user: req.user, 
-        totalLevels: totalLevels 
-    });
+    try {
+        // Each level has 10 riddles — compute how many full/partial levels exist
+        const riddleCount = await pool.query('SELECT COUNT(*) FROM riddles');
+        const count = parseInt(riddleCount.rows[0].count) || 0;
+        const totalLevels = Math.max(1, Math.ceil(count / 10));
+        res.render('level-map', { 
+            user: req.user, 
+            totalLevels: totalLevels 
+        });
+    } catch (err) {
+        res.render('level-map', { user: req.user, totalLevels: 1 });
+    }
 });
 
 app.get('/start-level/:id', isLoggedIn, (req, res) => {
     // 1. Reset the level progress counters
+    const levelId = parseInt(req.params.id) || 1;
     req.session.current_q_index = 0;
     req.session.correct_count = 0;
-    // 2. Assign a plot twist for this level
-    req.session.activeTwist = assignTwist(req.params.id);
+    req.session.streak = 0;
+    req.session.playing_level = levelId;
+    // 2. Assign a plot twist for this level (normalize null -> 'none')
+    req.session.activeTwist = assignTwist(levelId) || 'none';
     req.session.twistStrikes = 0;
     req.session.timePenalty = 0;
     
-    // 2. Take them to the game
+    // 3. Take them to the game
     res.redirect('/solo');
 });
 app.post('/check-answer', isLoggedIn, async (req, res) => {
@@ -593,7 +603,8 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         }
 
         // Double or Nothing: after level 5, wrong answer loses all progress
-        if (req.session.activeTwist === 'double' && !isCorrect && req.user.current_level >= 5) {
+        const currentPlayingLevel = req.session.playing_level || req.user.current_level || 1;
+        if (req.session.activeTwist === 'double' && !isCorrect && currentPlayingLevel >= 5) {
             req.session.correct_count = 0;
             if (!twistEffect) {
                 twistEffect = { 
@@ -620,6 +631,8 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                     req.session.activeTwist = null;
                     req.session.twistStrikes = 0;
                     req.session.timePenalty = 0;
+                    req.session.streak = 0;
+                    req.session.playing_level = null;
                     return res.json({ 
                         success: isCorrect, 
                         correctLetter: dbAns, 
@@ -646,18 +659,22 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
 
         // Save points to database
         if (totalPoints !== 0) {
-            await pool.query('UPDATE users SET points = GREATEST(points + $1, 0), exp = exp + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
+            await pool.query('UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
         }
 
         // Check if level finished (10 questions completed)
         if (req.session.current_q_index >= 10) {
             levelFinished = true;
             if (req.session.correct_count >= 8) {
-                if (req.user.current_level <= (req.session.playing_level || req.user.current_level)) {
+                const playingLevel = req.session.playing_level || req.user.current_level;
+                // Only level up if completing the highest unlocked level
+                if (playingLevel === req.user.current_level) {
                     await pool.query('UPDATE users SET current_level = current_level + 1 WHERE id = $1', [req.user.id]);
                     levelUp = true;
+                    message = "LEVEL PASSED! 🏆";
+                } else {
+                    message = "Level Passed! (Replay — no level up)";
                 }
-                message = "LEVEL PASSED! 🏆";
             } else {
                 message = "Level Failed. You need 8/10 to advance.";
             }
@@ -668,6 +685,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
             req.session.streak = 0;
+            req.session.playing_level = null;
         }
         res.json({ 
             success: isCorrect, 

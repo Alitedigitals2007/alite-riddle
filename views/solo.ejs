@@ -383,9 +383,12 @@
                     if(b.getAttribute('data-choice') === data.correctLetter) b.classList.add('correct');
                 });
 
-                // Amnesia: fade out current question after answering
+                // Amnesia: fade out question + options shortly after showing result
                 if (activeTwist === 'amnesia') {
-                    document.getElementById('gameBox').classList.add('amnesia-fade');
+                    setTimeout(() => {
+                        document.getElementById('gameBox').classList.add('amnesia-fade');
+                        document.getElementById('optionsGrid').classList.add('amnesia-fade');
+                    }, 900);
                 }
 
                 // Show twist effect message

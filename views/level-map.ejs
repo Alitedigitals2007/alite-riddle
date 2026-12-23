@@ -49,7 +49,7 @@
         </header>
 
         <div class="relative flex flex-col items-center gap-10">
-            <% for(let i = 1; i <= 100; i++) { %>
+            <% for(let i = 1; i <= totalLevels; i++) { %>
                 <% 
                    let isLocked = i > (user.current_level || 1); 
                    let isCompleted = i < (user.current_level || 1);
@@ -95,11 +95,11 @@
                         </a>
                     <% } %>
 
-                    <% if(i < 100 && alignment === 'left') { %>
+                    <% if(i < totalLevels && alignment === 'left') { %>
                         <div class="flex justify-start mt-2">
                             <div class="connector w-24 h-[4px] bg-slate-300 rounded-full self-start"></div>
                         </div>
-                    <% } else if (i < 100 && alignment === 'right') { %>
+                    <% } else if (i < totalLevels && alignment === 'right') { %>
                         <div class="flex justify-end mt-2">
                             <div class="connector w-24 h-[4px] bg-slate-300 rounded-full self-end"></div>
                         </div>
