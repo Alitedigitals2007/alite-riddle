@@ -425,27 +425,32 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             req.session.timePenalty = 0;
         }
 
-        // 4. Calculate which riddle to show
-        // The Switch twist: random riddles instead of sequential
-        let riddleRes;
-        if (req.session.activeTwist === 'switch') {
-            riddleRes = await pool.query(
-                'SELECT * FROM riddles ORDER BY RANDOM() LIMIT 1 OFFSET $1', 
-                [req.session.current_q_index]
-            );
-        } else {
-            const offset = (playingLevel - 1) * 10;
-            riddleRes = await pool.query(
-                'SELECT * FROM riddles ORDER BY id ASC LIMIT 1 OFFSET $1', 
-                [offset + req.session.current_q_index]
-            );
+        // 4. Prepare the 10 riddle IDs for this level once (no repeats)
+        if (req.session.levelRiddleIds == null) {
+            let idsRes;
+            if (req.session.activeTwist === 'switch') {
+                // Switch: 10 random DISTINCT riddles from the whole pool
+                idsRes = await pool.query('SELECT id FROM riddles ORDER BY RANDOM() LIMIT 10');
+            } else {
+                const offset = (playingLevel - 1) * 10;
+                idsRes = await pool.query(
+                    'SELECT id FROM riddles ORDER BY id ASC LIMIT 10 OFFSET $1', [offset]
+                );
+            }
+            req.session.levelRiddleIds = idsRes.rows.map(r => r.id);
         }
 
-        if (riddleRes.rows.length === 0) {
+        // 5. Pick the riddle for the current question index
+        const riddleId = req.session.levelRiddleIds[req.session.current_q_index];
+        let riddle = null;
+        if (riddleId) {
+            const riddleRes = await pool.query('SELECT * FROM riddles WHERE id = $1', [riddleId]);
+            riddle = riddleRes.rows[0] || null;
+        }
+
+        if (!riddle) {
             return res.send(`<html><body style="font-family:sans-serif;text-align:center;padding:4rem"><h1>🎉 Congratulations!</h1><p>You've finished all available levels.</p><a href="/level-map">← Back to Map</a></body></html>`);
         }
-
-        const riddle = riddleRes.rows[0];
 
         // Liar twist: pick a random wrong answer to mark as "TRUST ME"
         let liarOption = null;
@@ -521,8 +526,10 @@ app.get('/start-level/:id', isLoggedIn, (req, res) => {
     req.session.activeTwist = assignTwist(levelId) || 'none';
     req.session.twistStrikes = 0;
     req.session.timePenalty = 0;
+    // 3. Clear prepared riddle list so the level starts fresh (no repeats)
+    req.session.levelRiddleIds = null;
     
-    // 3. Take them to the game
+    // 4. Take them to the game
     res.redirect('/solo');
 });
 app.post('/check-answer', isLoggedIn, async (req, res) => {
@@ -633,6 +640,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                     req.session.timePenalty = 0;
                     req.session.streak = 0;
                     req.session.playing_level = null;
+                    req.session.levelRiddleIds = null;
                     return res.json({ 
                         success: isCorrect, 
                         correctLetter: dbAns, 
@@ -686,6 +694,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             req.session.timePenalty = 0;
             req.session.streak = 0;
             req.session.playing_level = null;
+            req.session.levelRiddleIds = null;
         }
         res.json({ 
             success: isCorrect, 
