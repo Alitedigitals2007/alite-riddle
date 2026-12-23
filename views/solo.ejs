@@ -127,9 +127,10 @@
             <span class="text-[9px] md:text-[10px] font-black uppercase text-slate-400 block">Level</span>
             <div class="flex items-baseline gap-1 justify-end">
                 <span class="text-lg md:text-2xl font-black text-slate-900"><%= user.current_level %></span>
-                <% if (activeTwist === 'boss') { %>
+                <% if (activeTwist === 'boss' || activeTwist === 'lastChance' || activeTwist === 'suddenDeath') { %>
+                    <% const maxStrikes = activeTwist === 'boss' ? 5 : 2; %>
                     <div class="boss-strikes">
-                        <% for(let s=0; s<3; s++) { %>
+                        <% for(let s=0; s<maxStrikes; s++) { %>
                             <span class="strike <%= s < (twistStrikes||0) ? '' : 'empty' %>"></span>
                         <% } %>
                     </div>
@@ -478,6 +479,7 @@
             document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
 
             const grid = btn.parentElement;
+            let resultData = null;
 
             try {
                 const res = await fetch('/check-answer', {
@@ -486,6 +488,7 @@
                     body: JSON.stringify({ riddleId: riddleId, selectedOption: choice })
                 });
                 const data = await res.json();
+                resultData = data;
 
                 // Highlight correct one (within the same grid)
                 let highlightLetter = data.correctLetter;
@@ -527,12 +530,14 @@
                     twistMsg.innerHTML = `<span class='${colorClass}'>${data.twistEffect.message}</span>`;
                     document.getElementById('feedback').parentElement.insertBefore(twistMsg, document.getElementById('nextBtn'));
 
-                    if (data.twistEffect.type === 'boss') {
-                        const strikes = document.querySelectorAll('.strike');
-                        strikes.forEach((s, i) => {
-                            if (i < data.twistEffect.strikes) s.classList.remove('empty');
-                        });
-                        playSound('boss');
+                    if (data.twistEffect.type === 'boss' || data.twistEffect.type === 'lastChance' || data.twistEffect.type === 'suddenDeath') {
+                        if (data.twistEffect.strikes !== undefined) {
+                            const strikes = document.querySelectorAll('.strike');
+                            strikes.forEach((s, i) => {
+                                if (i < data.twistEffect.strikes) s.classList.remove('empty');
+                            });
+                        }
+                        if (data.twistEffect.type === 'boss') playSound('boss');
                     }
                 }
 
@@ -563,16 +568,40 @@
                 document.getElementById('feedback').innerText = "Network Error!";
             } finally {
                 document.getElementById('nextBtn').classList.remove('hidden');
+                // Auto-continue to the next question
+                const delay = (resultData && resultData.levelFinished) ? 2600 : 1900;
+                setTimeout(() => location.reload(), delay);
             }
         }
 
         function handleFinish(msg) {
+            if (!isActive) return;
             isActive = false;
             if (timer) clearInterval(timer);
+            if (glitchInterval) clearInterval(glitchInterval);
             playSound('timeout');
             document.getElementById('feedback').innerHTML = `<span class='text-rose-500'>${msg}</span>`;
-            document.getElementById('nextBtn').classList.remove('hidden');
             document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
+
+            // Submit timeout as a wrong answer so the question advances, then auto-continue
+            fetch('/check-answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ riddleId: '<%= riddle.id %>', selectedOption: '__TIMEOUT__' })
+            }).then(r => r.json()).then(data => {
+                document.querySelectorAll('.option-btn').forEach(b => {
+                    if (b.getAttribute('data-choice') === data.correctLetter) b.classList.add('correct');
+                });
+                if (data.twistEffect && data.twistEffect.message) {
+                    const twistMsg = document.createElement('div');
+                    twistMsg.className = 'mt-3 text-center font-black text-xs md:text-sm text-slate-500';
+                    twistMsg.innerText = data.twistEffect.message;
+                    document.getElementById('feedback').parentElement.insertBefore(twistMsg, document.getElementById('nextBtn'));
+                }
+                setTimeout(() => location.reload(), data.levelFinished ? 2600 : 1900);
+            }).catch(() => {
+                setTimeout(() => location.reload(), 1500);
+            });
         }
 
         // Resume audio on first interaction (mobile browsers require this)
