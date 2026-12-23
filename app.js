@@ -325,19 +325,22 @@ const RANDOM_TWISTS = [
     'twoHeaded', 'jackpot'
 ];
 
-// Plot Twist Assignment — not every round has a twist; never repeats the last round's twist
+// Plot Twist Assignment — most rounds (~65%) have no twist; never repeats the last round's twist
 function assignTwist(levelNum, excludeTwist) {
     const level = parseInt(levelNum) || 1;
-    let candidates;
 
-    // Special twists on milestone levels (always happen)
-    if (level % 10 === 0) candidates = ['boss'];
-    else if (level % 7 === 0) candidates = ['liar'];
-    else if (level % 5 === 0) candidates = ['double'];
-    else {
-        // Normal rounds: ~50% chance of no twist at all
-        if (Math.random() < 0.5) return null;
-        candidates = RANDOM_TWISTS.slice();
+    // Most rounds have no twist at all
+    if (Math.random() < 0.65) return null;
+
+    // Milestone levels can bias toward their special twist (50% chance)
+    let candidates = RANDOM_TWISTS.slice();
+    let special = null;
+    if (level % 10 === 0) special = 'boss';
+    else if (level % 7 === 0) special = 'liar';
+    else if (level % 5 === 0) special = 'double';
+
+    if (special && Math.random() < 0.5) {
+        candidates = [special];
     }
 
     // Never repeat the previous round's twist
@@ -346,7 +349,6 @@ function assignTwist(levelNum, excludeTwist) {
         if (filtered.length > 0) {
             candidates = filtered;
         } else {
-            // Milestone twist equals previous twist — fall back to a different random twist
             candidates = RANDOM_TWISTS.filter(t => t !== excludeTwist);
         }
     }
@@ -459,6 +461,9 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             req.session.lastTwist = req.session.activeTwist;
             req.session.twistStrikes = 0;
             req.session.timePenalty = 0;
+            // New round — reset held points/XP
+            req.session.pendingPoints = 0;
+            req.session.pendingXP = 0;
             if (req.session.activeTwist !== 'none') {
                 try {
                     await pool.query('UPDATE users SET last_twist = $1 WHERE id = $2', [req.session.activeTwist, req.user.id]);
@@ -577,6 +582,7 @@ app.get('/solo', isLoggedIn, async (req, res) => {
             qNumber,
             totalQuestions,
             activeTwist: req.session.activeTwist,
+            hasTwist: !!(req.session.activeTwist && req.session.activeTwist !== 'none'),
             twistEmoji: TWIST_EMOJI[req.session.activeTwist] || '🎭',
             liarOption,
             revealOption,
@@ -631,6 +637,9 @@ app.get('/start-level/:id', isLoggedIn, async (req, res) => {
     req.session.timeBonus = 0;
     req.session.goldenIndex = null;
     req.session.hintUsedIdx = null;
+    // Reset held points/XP for the new level
+    req.session.pendingPoints = 0;
+    req.session.pendingXP = 0;
     // 3. Clear prepared riddle list so the level starts fresh (no repeats)
     req.session.levelRiddleIds = null;
     
@@ -779,6 +788,8 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                     req.session.streak = 0;
                     req.session.playing_level = null;
                     req.session.levelRiddleIds = null;
+                    req.session.pendingPoints = 0;
+                    req.session.pendingXP = 0;
                     return res.json({ 
                         success: isCorrect, correctLetter: dbAns, levelUp: false, levelFinished: true,
                         message: "💀 BOSS DEFEATED YOU! Retry the level.", twistEffect,
@@ -794,9 +805,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
         if ((activeTwist === 'lastChance' || activeTwist === 'suddenDeath') && !isCorrect) {
             req.session.twistStrikes = (req.session.twistStrikes || 0) + 1;
             if (req.session.twistStrikes >= 2) {
-                if (totalPoints !== 0) {
-                    await pool.query('UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
-                }
+                // Level failed — discard held points/XP (no award unless level completed)
                 req.session.current_q_index = 0;
                 req.session.correct_count = 0;
                 req.session.activeTwist = null;
@@ -808,6 +817,8 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                 req.session.streak = 0;
                 req.session.playing_level = null;
                 req.session.levelRiddleIds = null;
+                req.session.pendingPoints = 0;
+                req.session.pendingXP = 0;
                 return res.json({ 
                     success: false, correctLetter: dbAns, levelUp: false, levelFinished: true, levelFailed: true,
                     message: "💀 Second wrong answer — the level is over!", twistEffect,
@@ -827,10 +838,9 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             twistEffect = { type: 'amnesia', message: "🧠 Amnesia — Previous answer fades!" };
         }
 
-        // Save points to database
-        if (totalPoints !== 0) {
-            await pool.query('UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3', [totalPoints, totalXP, req.user.id]);
-        }
+        // Hold points/XP in session — only awarded when the level is completed (passed)
+        req.session.pendingPoints = (req.session.pendingPoints || 0) + totalPoints;
+        req.session.pendingXP = (req.session.pendingXP || 0) + totalXP;
 
         // Check if level finished
         const totalNeeded = riddleIds.length || 10;
@@ -838,7 +848,15 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             levelFinished = true;
             const questionsInLevel = isTwoHeaded ? Math.ceil(totalNeeded / 2) : totalNeeded;
             const required = Math.ceil(questionsInLevel * 0.8);
+            const pendingPts = req.session.pendingPoints || 0;
+            const pendingXp = req.session.pendingXP || 0;
+
             if (req.session.correct_count >= required) {
+                // Level completed — award all held points & XP now
+                await pool.query(
+                    'UPDATE users SET points = GREATEST(COALESCE(points,0) + $1, 0), exp = COALESCE(exp,0) + $2 WHERE id = $3',
+                    [pendingPts, pendingXp, req.user.id]
+                );
                 const playingLevel = req.session.playing_level || req.user.current_level;
                 // Only level up if completing the highest unlocked level
                 if (playingLevel === req.user.current_level) {
@@ -854,6 +872,7 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
                     message = "🏆 PERFECT RUN! +100 bonus!";
                 }
             } else {
+                // Level failed — held points & XP are discarded
                 message = `Level Failed. You need ${required}/${questionsInLevel} to advance.`;
             }
             // Clear for next attempt
@@ -868,6 +887,8 @@ app.post('/check-answer', isLoggedIn, async (req, res) => {
             req.session.streak = 0;
             req.session.playing_level = null;
             req.session.levelRiddleIds = null;
+            req.session.pendingPoints = 0;
+            req.session.pendingXP = 0;
         }
         res.json({ 
             success: isCorrect, correctLetter: dbAns, levelUp: levelUp, levelFinished,
