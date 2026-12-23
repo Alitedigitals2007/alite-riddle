@@ -108,8 +108,12 @@
                 <div class="flex justify-between items-start mb-6">
                     <div>
                         <h3 class="text-2xl font-black text-slate-900 flex items-center gap-2">🤖 AI Riddle Generator</h3>
-                        <p class="text-slate-500 text-sm mt-1">Just click Generate — AI picks a topic and creates riddles for you.</p>
+                        <p class="text-slate-500 text-sm mt-1">Pick how many riddles you want, then click Generate — AI picks the topic.</p>
                     </div>
+                </div>
+                <div class="flex items-center gap-3 mb-4">
+                    <label for="aiCount" class="text-sm font-bold text-slate-600">Number of riddles (5–50):</label>
+                    <input type="number" id="aiCount" min="5" max="50" value="10" class="w-24 p-3 rounded-xl bg-slate-50 border border-slate-200 text-center font-black text-slate-900 outline-none focus:ring-2 focus:ring-teal-500">
                 </div>
                 <button id="generateBtn" onclick="generateAI()" class="w-full bg-gradient-to-r from-teal-500 to-cyan-600 text-white py-5 rounded-2xl font-black hover:from-teal-600 hover:to-cyan-700 transition-all active:scale-95 shadow-lg shadow-teal-200 flex items-center justify-center gap-3">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
@@ -317,9 +321,13 @@
             const preview = document.getElementById('aiPreview');
             const importBtn = document.getElementById('importBtn');
             const genBtn = document.getElementById('generateBtn');
+            const countInput = document.getElementById('aiCount');
+            let count = parseInt(countInput && countInput.value) || 10;
+            count = Math.min(50, Math.max(5, count));
+            if (countInput) countInput.value = count;
 
             status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-blue-50 text-blue-700 border border-blue-200";
-            status.innerText = "Generating with Gemini...";
+            status.innerText = `Generating ${count} riddle(s) with Gemini... this may take a few seconds`;
             preview.innerHTML = "";
             importBtn.classList.add('hidden');
             generatedRiddles = [];
@@ -329,10 +337,19 @@
                 const response = await fetch('/admin/ai-generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({})
+                    body: JSON.stringify({ count })
                 });
-                const result = await response.json();
-                if (genBtn) { genBtn.disabled = false; genBtn.style.opacity = '1'; }
+                const rawText = await response.text();
+                let result;
+                try {
+                    result = JSON.parse(rawText);
+                } catch (parseErr) {
+                    status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";
+                    status.innerText = response.status === 504
+                        ? "Generation took too long — try fewer riddles."
+                        : `Server error (${response.status}): ${rawText.slice(0, 180)}`;
+                    return;
+                }
 
                 if (!result.success) {
                     status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";
@@ -363,7 +380,9 @@
                 importBtn.classList.remove('hidden');
             } catch (e) {
                 status.className = "mb-4 p-4 rounded-2xl text-sm font-bold bg-red-50 text-red-700 border border-red-200";
-                status.innerText = "Error connecting to server";
+                status.innerText = "Network error: " + (e.message || "Could not reach server");
+            } finally {
+                if (genBtn) { genBtn.disabled = false; genBtn.style.opacity = '1'; }
             }
         }
 

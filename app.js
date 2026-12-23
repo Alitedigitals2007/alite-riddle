@@ -1016,6 +1016,9 @@ app.post('/gauntlet/complete', async (req, res) => {
 
 // --- AI (GEMINI) QUESTION GENERATION ---
 
+// In-memory fallback for serverless hosts where session memory may reset between requests
+let globalGeminiApiKey = process.env.GEMINI_API_KEY || null;
+
 // Admin sets Gemini API key from dashboard
 app.post('/admin/set-api-key', isAdmin, (req, res) => {
     const { apiKey } = req.body;
@@ -1023,6 +1026,7 @@ app.post('/admin/set-api-key', isAdmin, (req, res) => {
         return res.status(400).json({ success: false, error: "Invalid API key" });
     }
     req.session.geminiApiKey = apiKey.trim();
+    globalGeminiApiKey = apiKey.trim();
     res.json({ success: true, message: "Gemini API key saved for this session" });
 });
 
@@ -1037,7 +1041,7 @@ app.post('/admin/ai-generate', isAdmin, async (req, res) => {
         });
     }
 
-    // Auto-pick topic, difficulty and count so the admin just clicks Generate
+    // Auto-pick topic and difficulty so the admin only chooses the count (5-50)
     const topics = [
         "general knowledge", "animals", "space", "nature", "food", "music",
         "sports", "science", "history", "movies", "travel", "technology",
@@ -1047,68 +1051,69 @@ app.post('/admin/ai-generate', isAdmin, async (req, res) => {
     const body = req.body || {};
     const topicStr = body.topic || topics[Math.floor(Math.random() * topics.length)];
     const diff = body.difficulty || difficulties[Math.floor(Math.random() * difficulties.length)];
-    const num = Math.min(Math.max(parseInt(body.count) || 10, 1), 20);
+    const num = Math.min(Math.max(parseInt(body.count) || 10, 5), 50);
 
     const prompt = `Generate exactly ${num} multiple-choice riddles about "${topicStr}" with difficulty "${diff}".
-Make them fun, clear and varied. For each riddle, provide: question, option_a, option_b, option_c, option_d, and answer (just the letter A/B/C/D).
+Make them fun, clear and varied, with 4 options each and short answers.
+For each riddle, provide: question, option_a, option_b, option_c, option_d, and answer (just the letter A/B/C/D).
 The answer must be exactly one letter: A, B, C, or D.
 Return ONLY a valid JSON array with no markdown, no explanation, no code blocks.
 Example format: [{"question": "...", "option_a": "...", "option_b": "...", "option_c": "...", "option_d": "...", "answer": "A"}]`;
 
-    // Preferred Gemini models (newest first) — validated against the live model list
+    // Preferred Gemini models (newest first) — try directly for lower latency
     const preferredModels = [
         'gemini-2.5-flash',
         'gemini-2.0-flash',
         'gemini-flash-latest',
+        'gemini-2.5-flash-lite',
         'gemini-2.5-pro',
         'gemini-1.5-flash-latest',
         'gemini-1.5-pro-latest'
     ];
-    const requestBody = {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 4000,
-        }
-    };
 
-    try {
-        // 1. Discover which models this API key can use
-        let availableModels = [];
+    async function callGemini(model) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 55000);
         try {
-            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-            if (listRes.ok) {
-                const listData = await listRes.json();
-                availableModels = (listData.models || [])
-                    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-                    .map(m => String(m.name || '').replace(/^models\//, ''));
+            const reqBody = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    temperature: 0.8,
+                    maxOutputTokens: Math.min(30000, Math.max(4096, num * 160))
+                }
+            };
+            // Disable "thinking" on 2.5 flash models for much faster output
+            if (model.includes('2.5-flash')) {
+                reqBody.generationConfig.thinkingConfig = { thinkingBudget: 0 };
             }
-        } catch (e) { /* fall back to preferred list */ }
-
-        // Build ordered candidates: preferred models that exist first, then other flash models
-        let candidates = preferredModels.filter(m => availableModels.includes(m));
-        if (availableModels.length > 0) {
-            const others = availableModels.filter(m => !candidates.includes(m) && m.includes('flash'));
-            candidates = candidates.concat(others);
-        }
-        if (candidates.length === 0) candidates = preferredModels;
-
-        // 2. Try each candidate until one works
-        let geminiRes = null;
-        let lastErr = '';
-        for (const model of candidates) {
-            geminiRes = await fetch(
+            return await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(requestBody)
+                    body: JSON.stringify(reqBody),
+                    signal: controller.signal
                 }
             );
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    try {
+        let geminiRes = null;
+        let lastErr = '';
+        for (const model of preferredModels) {
+            try {
+                geminiRes = await callGemini(model);
+            } catch (e) {
+                lastErr = `Request failed (${model}): ${e.message}`;
+                continue;
+            }
             if (geminiRes.ok) break;
             lastErr = `Gemini API error (${model}): ${geminiRes.status} ${await geminiRes.text()}`;
-            // Only keep trying when the model itself is unavailable; stop on auth/quota errors
-            if (geminiRes.status !== 404 && geminiRes.status !== 400) break;
+            // Stop on auth/quota errors; try the next model when this one is unavailable
+            if (geminiRes.status === 401 || geminiRes.status === 403 || geminiRes.status === 429) break;
         }
 
         if (!geminiRes || !geminiRes.ok) {
@@ -1125,15 +1130,31 @@ Example format: [{"question": "...", "option_a": "...", "option_b": "...", "opti
         try {
             generatedRiddles = JSON.parse(jsonText);
         } catch (parseErr) {
-            // Try to find array within text
+            // Try to find a complete array within the text
             const arrayMatch = jsonText.match(/\[[\s\S]*\]/);
-            if (!arrayMatch) {
-                return res.status(500).json({ 
-                    success: false, 
-                    error: "Failed to parse AI response as JSON" 
-                });
+            try {
+                if (arrayMatch) {
+                    generatedRiddles = JSON.parse(arrayMatch[0]);
+                } else {
+                    throw new Error('no array');
+                }
+            } catch (e2) {
+                // Salvage a truncated JSON array (keep whatever complete riddles exist)
+                const start = jsonText.indexOf('[');
+                const lastClose = jsonText.lastIndexOf('}');
+                generatedRiddles = null;
+                if (start !== -1 && lastClose > start) {
+                    try {
+                        generatedRiddles = JSON.parse(jsonText.slice(start, lastClose + 1) + ']');
+                    } catch (e3) { generatedRiddles = null; }
+                }
+                if (!generatedRiddles) {
+                    return res.status(500).json({ 
+                        success: false, 
+                        error: "Failed to parse AI response as JSON" 
+                    });
+                }
             }
-            generatedRiddles = JSON.parse(arrayMatch[0]);
         }
 
         // Normalize: ensure answer is a single letter A-D
