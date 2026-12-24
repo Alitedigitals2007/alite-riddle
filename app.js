@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const crypto = require('crypto');
 const { Pool } = require('pg');
 require('dotenv').config();
 
@@ -128,8 +129,33 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Expose Google Analytics tracking ID to all views
+let globalGaTrackingId = process.env.GA_TRACKING_ID || null;
 app.use((req, res, next) => {
-    res.locals.gaTrackingId = (req.session && req.session.gaTrackingId) || process.env.GA_TRACKING_ID || null;
+    res.locals.gaTrackingId = (req.session && req.session.gaTrackingId) || globalGaTrackingId || process.env.GA_TRACKING_ID || null;
+    next();
+});
+
+// --- SESSION & PASSPORT MUST BE SET UP BEFORE ALL ROUTES ---
+const session = require('express-session');
+const passport = require('passport');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
+
+app.use(session({
+    secret: process.env.SESSION_SECRET || 'alite_secret_key',
+    resave: false,
+    saveUninitialized: true
+}));
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+// Override GA tracking ID with admin-saved session/global value if present
+app.use((req, res, next) => {
+    if (req.session && req.session.gaTrackingId) {
+        res.locals.gaTrackingId = req.session.gaTrackingId;
+    } else if (globalGaTrackingId) {
+        res.locals.gaTrackingId = globalGaTrackingId;
+    }
     next();
 });
 
@@ -202,32 +228,6 @@ app.get('/how', (req, res) => {
     res.render('how', { user: req.user || null });
 });
 
-const session = require('express-session');
-const passport = require('passport');
-const GoogleStrategy = require('passport-google-oauth20').Strategy;
-
-// 1. Session Setup (Must be BEFORE passport.initialize)
-// 1. Session must come first
-app.use(session({
-    secret: 'alite_secret_key',
-    resave: false,
-    saveUninitialized: true
-}));
-
-// 2. Initialize Passport
-app.use(passport.initialize());
-
-// 3. MUST come after passport.initialize and BEFORE your routes
-app.use(passport.session());
-
-// Override GA tracking ID with admin-saved session value if present
-app.use((req, res, next) => {
-    if (req.session && req.session.gaTrackingId) {
-        res.locals.gaTrackingId = req.session.gaTrackingId;
-    }
-    next();
-});
-
 // 2. Google Strategy
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
@@ -290,18 +290,61 @@ function isLoggedIn(req, res, next) {
     res.redirect('/signin');
 }
 
+// --- Admin auth helpers (signed cookie so login survives serverless session resets) ---
+const ADMIN_COOKIE = 'alite_admin';
+
+function getAdminSecret() {
+    return process.env.ADMIN_PASSWORD || process.env.SESSION_SECRET || 'alite_admin_secret';
+}
+function createAdminToken() {
+    const payload = String(Date.now() + 24 * 60 * 60 * 1000); // 24h expiry
+    const sig = crypto.createHmac('sha256', getAdminSecret()).update(payload).digest('hex');
+    return `${payload}.${sig}`;
+}
+function verifyAdminToken(token) {
+    if (!token || !token.includes('.')) return false;
+    const [payload, sig] = token.split('.');
+    const expected = crypto.createHmac('sha256', getAdminSecret()).update(payload).digest('hex');
+    if (!sig || sig.length !== expected.length) return false;
+    try {
+        if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return false;
+    } catch (e) { return false; }
+    return Number(payload) > Date.now();
+}
+function getCookie(req, name) {
+    const raw = req.headers.cookie || '';
+    for (const part of raw.split(';')) {
+        const idx = part.indexOf('=');
+        if (idx === -1) continue;
+        if (part.slice(0, idx).trim() === name) {
+            try { return decodeURIComponent(part.slice(idx + 1).trim()); } catch (e) { return part.slice(idx + 1).trim(); }
+        }
+    }
+    return null;
+}
+function adminCookieHeader(token, maxAgeSec) {
+    const secure = (process.env.VERCEL || process.env.NODE_ENV === 'production') ? '; Secure' : '';
+    return `${ADMIN_COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax${secure}`;
+}
+
 // Admin protection middleware - shows lock screen if not authenticated
 function isAdmin(req, res, next) {
-    if (req.session && req.session.isAdmin) {
+    const hasSession = req.session && req.session.isAdmin;
+    const hasCookie = verifyAdminToken(getCookie(req, ADMIN_COOKIE));
+    if (hasSession || hasCookie) {
         return next();
     }
-    // Render admin page with lock screen visible
-    res.render('admin', { 
-        questions: 0, 
-        users: 0, 
-        error: null,
-        locked: true 
-    });
+    // Admin page itself: render with lock screen visible
+    if (req.method === 'GET' && req.path === '/admin') {
+        return res.render('admin', { 
+            questions: 0, 
+            users: 0, 
+            error: null,
+            locked: true 
+        });
+    }
+    // API endpoints: return JSON so the frontend can report it properly
+    return res.status(401).json({ success: false, error: "Admin login required. Please unlock the admin panel again." });
 }
 
 // Twist logo/emoji map (shown in-game instead of a text explanation)
@@ -361,6 +404,7 @@ app.post('/admin/login', (req, res) => {
     const { password } = req.body;
     if (password === process.env.ADMIN_PASSWORD) {
         req.session.isAdmin = true;
+        res.setHeader('Set-Cookie', adminCookieHeader(createAdminToken(), 86400));
         return res.json({ success: true });
     }
     res.status(401).json({ success: false, error: "Invalid admin password" });
@@ -369,6 +413,7 @@ app.post('/admin/login', (req, res) => {
 // Admin logout
 app.get('/admin/logout', (req, res) => {
     req.session.isAdmin = null;
+    res.setHeader('Set-Cookie', `${ADMIN_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
     res.redirect('/');
 });
 
@@ -1187,7 +1232,8 @@ app.post('/admin/set-analytics', isAdmin, (req, res) => {
         return res.status(400).json({ success: false, error: "Invalid Google Analytics ID (should look like G-XXXXXXXXXX)" });
     }
     req.session.gaTrackingId = trackingId.trim();
-    res.json({ success: true, message: "Google Analytics tracking ID saved for this session" });
+    globalGaTrackingId = trackingId.trim();
+    res.json({ success: true, message: "Google Analytics tracking ID saved" });
 });
 
 // Admin analytics stats endpoint (server-side metrics)
@@ -1201,7 +1247,7 @@ app.get('/admin/analytics-data', isAdmin, async (req, res) => {
         const activePlayers = await pool.query('SELECT COUNT(*) FROM users WHERE points > 0');
         const totals = await pool.query('SELECT COALESCE(SUM(points),0) AS points, COALESCE(SUM(exp),0) AS exp, COALESCE(SUM(coins),0) AS coins FROM users');
         const levels = await pool.query('SELECT current_level, COUNT(*) AS players FROM users GROUP BY current_level ORDER BY current_level ASC');
-        const gaTrackingId = req.session.gaTrackingId || process.env.GA_TRACKING_ID || null;
+        const gaTrackingId = req.session.gaTrackingId || globalGaTrackingId || process.env.GA_TRACKING_ID || null;
 
         const questionCount = parseInt(totalRiddles.rows[0].count);
 
