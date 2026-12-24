@@ -1168,37 +1168,54 @@ Example format: [{"question": "...", "option_a": "...", "option_b": "...", "opti
         const geminiData = await geminiRes.json();
         const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || "";
 
-        // Extract JSON from the response (strip markdown code blocks if present)
-        let jsonText = rawText.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+        // --- Robust JSON extraction ---
+        // 1. Strip ALL markdown code fences (```json, ```, etc.)
+        let jsonText = rawText
+            .replace(/```json\s*/gi, '')
+            .replace(/```\s*/gi, '')
+            .replace(/```/gi, '')
+            .trim();
 
+        // 2. If it starts with text like "Here is..." cut everything before the first '['
+        const firstBracket = jsonText.indexOf('[');
+        if (firstBracket > 0) jsonText = jsonText.slice(firstBracket);
+
+        // 3. Try to parse the full array
         let generatedRiddles;
         try {
             generatedRiddles = JSON.parse(jsonText);
         } catch (parseErr) {
-            // Try to find a complete array within the text
-            const arrayMatch = jsonText.match(/\[[\s\S]*\]/);
-            try {
-                if (arrayMatch) {
-                    generatedRiddles = JSON.parse(arrayMatch[0]);
-                } else {
-                    throw new Error('no array');
+            // 4. Array might be truncated — salvage complete objects one-by-one
+            const innerStart = jsonText.indexOf('[');
+            if (innerStart === -1) {
+                return res.status(500).json({ 
+                    success: false, 
+                    error: "AI did not return a JSON array of riddles" 
+                });
+            }
+            const innerText = jsonText.slice(innerStart + 1); // everything after '['
+            generatedRiddles = [];
+            let objStart = innerText.indexOf('{');
+            while (objStart !== -1) {
+                // find matching closing brace for this object (naive: last '}' before next '{')
+                let objEnd = innerText.indexOf('}', objStart);
+                if (objEnd === -1) break; // incomplete last object — stop
+                const objText = innerText.slice(objStart, objEnd + 1);
+                try {
+                    const obj = JSON.parse(objText);
+                    if (obj.question && obj.option_a && obj.option_b && obj.option_c && obj.option_d) {
+                        generatedRiddles.push(obj);
+                    }
+                } catch (e) {
+                    // skip malformed object
                 }
-            } catch (e2) {
-                // Salvage a truncated JSON array (keep whatever complete riddles exist)
-                const start = jsonText.indexOf('[');
-                const lastClose = jsonText.lastIndexOf('}');
-                generatedRiddles = null;
-                if (start !== -1 && lastClose > start) {
-                    try {
-                        generatedRiddles = JSON.parse(jsonText.slice(start, lastClose + 1) + ']');
-                    } catch (e3) { generatedRiddles = null; }
-                }
-                if (!generatedRiddles) {
-                    return res.status(500).json({ 
-                        success: false, 
-                        error: "Failed to parse AI response as JSON" 
-                    });
-                }
+                objStart = innerText.indexOf('{', objEnd + 1);
+            }
+            if (generatedRiddles.length === 0) {
+                return res.status(500).json({ 
+                    success: false, 
+                    error: "Failed to parse AI response as JSON" 
+                });
             }
         }
 
