@@ -143,7 +143,13 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 app.use(session({
     secret: process.env.SESSION_SECRET || 'alite_secret_key',
     resave: false,
-    saveUninitialized: true
+    saveUninitialized: false,
+    cookie: {
+        secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        httpOnly: true
+    }
 }));
 
 app.use(passport.initialize());
@@ -258,8 +264,15 @@ passport.use(new GoogleStrategy({
 
 passport.serializeUser((user, done) => done(null, user.id));
 passport.deserializeUser(async (id, done) => {
-    const res = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
-    done(null, res.rows[0]);
+    try {
+        const res = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        if (res.rows.length === 0) {
+            return done(null, false);
+        }
+        done(null, res.rows[0]);
+    } catch (err) {
+        return done(err, null);
+    }
 });
 
 // 1. This sends the user to Google
