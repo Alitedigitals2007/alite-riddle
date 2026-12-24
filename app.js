@@ -7,6 +7,14 @@ require('dotenv').config();
 const app = express();
 const server = http.createServer(app);
 
+// Validate required environment variables
+const requiredEnv = ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CALLBACK_URL', 'ADMIN_PASSWORD'];
+const missingEnv = requiredEnv.filter(k => !process.env[k]);
+if (missingEnv.length > 0) {
+    console.error('❌ Missing required environment variables:', missingEnv.join(', '));
+    console.error('   Create a .env file or set them in your hosting provider.');
+}
+
 // 1. NEON DATABASE CONNECTION
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -226,7 +234,7 @@ app.post('/admin/import', isAdmin, async (req, res) => {
 
 // Sign In Route
 app.get('/signin', (req, res) => {
-    res.render('signin');
+    res.render('signin', { signinError: req.query.error === 'google_oauth_not_configured' ? 'Google OAuth is not configured on the server. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.' : null });
 });
 
 // How to Play
@@ -276,9 +284,12 @@ passport.deserializeUser(async (id, done) => {
 });
 
 // 1. This sends the user to Google
-app.get('/auth/google', passport.authenticate('google', { 
-    scope: ['profile', 'email'] 
-}));
+app.get('/auth/google', (req, res, next) => {
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+        return res.redirect('/signin?error=google_oauth_not_configured');
+    }
+    passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
+});
 
 // 2. This is where Google sends the user back
 app.get('/auth/google/callback', 
