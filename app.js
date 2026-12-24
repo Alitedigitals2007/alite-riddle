@@ -132,6 +132,8 @@ initializeDB();
 
 // 2. MIDDLEWARE & SETTINGS
 app.set('view engine', 'ejs');
+// Trust hosting proxy (Vercel/Render/etc.) so req.secure is true behind HTTPS termination
+app.set('trust proxy', 1);
 app.use(express.static('public'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -148,10 +150,92 @@ const session = require('express-session');
 const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 
+// Persistent session store in Postgres so logins survive serverless cold starts
+// (default express-session MemoryStore loses sessions between Vercel invocations)
+class PostgresSessionStore extends session.Store {
+    constructor(pool) {
+        super();
+        this.pool = pool;
+        // Create table with retries for concurrent cold starts (Postgres has a tiny race with IF NOT EXISTS)
+        this.ready = (async () => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    await this.pool.query(`
+                        CREATE TABLE IF NOT EXISTS user_sessions (
+                            sid VARCHAR NOT NULL PRIMARY KEY,
+                            sess JSON NOT NULL,
+                            expire TIMESTAMP(6) NOT NULL
+                        )
+                    `);
+                    await this.pool.query('CREATE INDEX IF NOT EXISTS idx_user_sessions_expire ON user_sessions (expire)');
+                    return;
+                } catch (err) {
+                    if (attempt === 2) console.error('Session table init failed:', err.message);
+                    else await new Promise(r => setTimeout(r, 300));
+                }
+            }
+        })();
+    }
+    async get(sid, cb) {
+        try {
+            await this.ready;
+            const res = await this.pool.query(
+                'SELECT sess, expire FROM user_sessions WHERE sid = $1',
+                [sid]
+            );
+            if (res.rows.length === 0) return cb(null, null);
+            const row = res.rows[0];
+            if (new Date(row.expire).getTime() <= Date.now()) {
+                await this.pool.query('DELETE FROM user_sessions WHERE sid = $1', [sid]);
+                return cb(null, null);
+            }
+            const sess = typeof row.sess === 'string' ? JSON.parse(row.sess) : row.sess;
+            cb(null, sess);
+        } catch (err) {
+            cb(err);
+        }
+    }
+    async set(sid, sess, cb) {
+        try {
+            await this.ready;
+            const expire = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+            await this.pool.query(
+                `INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2, $3)
+                 ON CONFLICT (sid) DO UPDATE SET sess = EXCLUDED.sess, expire = EXCLUDED.expire`,
+                [sid, JSON.stringify(sess), expire]
+            );
+            cb && cb(null);
+        } catch (err) {
+            cb && cb(err);
+        }
+    }
+    async destroy(sid, cb) {
+        try {
+            await this.ready;
+            await this.pool.query('DELETE FROM user_sessions WHERE sid = $1', [sid]);
+            cb && cb(null);
+        } catch (err) {
+            cb && cb(err);
+        }
+    }
+    async touch(sid, sess, cb) {
+        try {
+            await this.ready;
+            const expire = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+            await this.pool.query('UPDATE user_sessions SET expire = $1 WHERE sid = $2', [expire, sid]);
+            cb && cb(null);
+        } catch (err) {
+            cb && cb(err);
+        }
+    }
+}
+
 app.use(session({
+    store: new PostgresSessionStore(pool),
     secret: process.env.SESSION_SECRET || 'alite_secret_key',
     resave: false,
     saveUninitialized: false,
+    proxy: true,
     cookie: {
         secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
         sameSite: 'lax',
